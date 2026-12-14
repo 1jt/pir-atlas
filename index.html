@@ -3,31 +3,42 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="私有信息检索论文图谱。沿八条技术路线追踪 PIR 的方案演进，查阅论文、实验条件与原文。">
+<meta name="description" content="私有信息检索研究图谱。从双服务器的异或查询入门，按年代、研究问题与技术路线查阅 PIR 论文、性能与限制。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%23222a37'/%3E%3Cpath fill='none' stroke='white' stroke-width='2' d='M6 18H26M6 18C19 18 13 7 27 7M6 18C19 18 13 29 27 29'/%3E%3Cg fill='white'%3E%3Ccircle cx='7' cy='18' r='3.6'/%3E%3Ccircle cx='27' cy='7' r='3.6'/%3E%3Ccircle cx='27' cy='29' r='3.6'/%3E%3C/g%3E%3Ccircle cx='27' cy='18' r='3.6' fill='%23ff966d'/%3E%3C/svg%3E">
 <title>PIR Atlas · 私有信息检索研究图谱</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="library.css">
+<link rel="stylesheet" href="atlas.css">
+<meta name="theme-color" content="#faf9f6">
+<meta property="og:title" content="PIR Atlas · 私有信息检索研究图谱">
+<meta property="og:description" content="七个研究方向，八条技术路线。从一次私密查询到三十年的研究进展。">
+<meta property="og:image" content="https://1jt.github.io/pir-atlas/preview.png">
 </head>
 <body>
 <header>
-<button id="brand" data-tab="lines" aria-label="图谱首页"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path stroke="#1c2634" stroke-width="2.4" d="M5 18h4C20 18 14 5 26 5M5 18h21M5 18h4C20 18 14 31 26 31"/><g fill="#1c2634"><circle cx="5" cy="18" r="4.5"/><circle cx="29" cy="5" r="4.5"/><circle cx="29" cy="31" r="4.5"/></g><circle cx="29" cy="18" r="4.5" fill="#c44d27"/></svg>
-<span>PIR <i>Atlas</i></span><small>私有信息检索</small></button>
-<nav aria-label="视图">
-<button data-tab="lines">技术脉络</button>
+<button id="brand" data-tab="atlas" aria-label="PIR Atlas 首页">
+<svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.6">
+<path d="M2 27C11 27 9 3 21 3H34M2 27C14 27 12 8 23 8H34M2 27C18 27 14 13 25 13H34M2 27C21 27 19 18 28 18H34M2 27C22 27 26 23 34 23M2 27C14 27 22 28 34 28" />
+<circle cx="3" cy="27" r="2.9" fill="#c45430" stroke="none"/></svg>
+<span>PIR <i>Atlas</i></span></button>
+<nav aria-label="主导航">
+<button data-tab="atlas">研究全景</button>
+<button data-tab="guide">技术路线</button>
 <button data-tab="map">思维导图</button>
 <button data-tab="net">论文关系</button>
 <button data-tab="index">论文索引</button>
 </nav>
 <div class="tools">
-<button class="search" data-action="search" aria-label="搜索论文"><i data-i="search"></i><span>搜索论文、方案或概念</span><kbd>/</kbd></button>
+<button class="search" data-action="search" aria-label="搜索论文"><i data-i="search"></i><span>查找论文或概念</span><kbd>/</kbd></button>
 <button data-action="compare" class="cmp" aria-label="论文对比"><i data-i="compare"></i><span>对比</span><b id="ncomp">0</b></button>
-<button data-action="help" aria-label="收录说明与术语" title="收录说明与术语"><i data-i="help"></i></button></div>
+<button data-action="help" aria-label="收录说明与术语" title="收录说明与术语"><i data-i="help"></i></button><a class="repo" href="https://github.com/1jt/pir-atlas" target="_blank" rel="noreferrer" title="GitHub 仓库" aria-label="GitHub 仓库"><svg height="20" width="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1C5.9 1 1 5.9 1 12c0 4.9 3.2 9 7.5 10.5.56.1.76-.24.76-.54l-.02-2.04c-3.06.67-3.7-1.3-3.7-1.3-.5-1.3-1.23-1.6-1.23-1.6-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.58 1.2 3.2.9.1-.71.38-1.2.7-1.48-2.44-.28-5-1.22-5-5.45 0-1.2.43-2.2 1.13-2.97-.11-.28-.5-1.4.11-2.92 0 0 .93-.3 3.04 1.13a10.6 10.6 0 015.5 0c2.11-1.43 3.04-1.13 3.04-1.13.61 1.52.22 2.64.11 2.92.7.77 1.13 1.77 1.13 2.97 0 4.25-2.57 5.17-5.02 5.45.39.35.75 1.02.75 2.05v3.01c0 .3.2.65.76.54A11 11 0 0023 12C23 5.9 18.1 1 12 1Z"/></svg></a></div>
 </header>
 <main id="main"><noscript>请启用 JavaScript 以浏览论文图谱，或查看<a href="CATALOG.md">文字版目录</a>。</noscript></main>
 <div id="tip" role="tooltip" hidden></div>
 <dialog id="modal"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="papers.js"></script>
+<script src="atlas.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

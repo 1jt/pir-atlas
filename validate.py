@@ -12,6 +12,7 @@ def public_fields():
 
 def validate(files):
     """Check the site's data and references without running JavaScript or using the network."""
+    import ast
     import json
     import re
     from urllib.parse import unquote, urlsplit
@@ -38,14 +39,15 @@ def validate(files):
                 and not re.search(r"[\\\s<>\"'@]", url),
                 f"{location} 需要不含凭据的 HTTPS 网址")
 
-    for name in ("index.html", "styles.css", "papers.js", "app.js"):
+    for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css"):
         require(files.get(name, "").strip(), f"{name} 缺失或为空")
         check_text(files[name], name)
 
     html, app, source = files["index.html"], files["app.js"], files["papers.js"].strip()
-    require('<link rel="stylesheet" href="styles.css">' in html, "缺少样式表")
+    for name in ("styles.css", "library.css", "atlas.css"):
+        require(f'<link rel="stylesheet" href="{name}">' in html, f"缺少样式表 {name}")
     scripts = re.findall(r'<script\s+src="([^"]+)"\s*></script>', html)
-    require(scripts == ["papers.js", "app.js"], "脚本缺失或加载顺序有误")
+    require(scripts == ["papers.js", "atlas.js", "app.js"], "脚本缺失或加载顺序有误")
     require(html.index('id="main"') < html.index('src="papers.js"'), "主内容区应先于脚本加载")
     require(not re.search(r"\bconst\s+D\s*=", app), "应用脚本中残留了另一份数据")
     require(source.startswith("const D = [") and source.endswith("];"), "papers.js 格式有误")
@@ -79,6 +81,32 @@ def validate(files):
         titles.add(title)
         urls.add(p["url"])
 
+    # The timeline is a selection. Each row has one slot per year from 2018
+    # and a single, shared slot for all earlier work.
+    atlas = files["atlas.js"]
+    rows = ast.literal_eval(atlas.split("const fields = ", 1)[1].split(";", 1)[0])
+    topics = json.JSONDecoder().raw_decode(atlas.split("const frontier = ", 1)[1])[0]
+    records = {p["id"]: p for p in papers}
+    groups = sorted({p["g"] for p in papers})
+    require(sorted(row[0] for row in rows) == groups, "年表研究方向缺失或重复")
+    require(sorted(t["g"] for t in topics) == groups, "研究进展方向缺失或重复")
+    for group, _, _, _, _, cells in rows:
+        years = []
+        for i, caption in cells:
+            require(i in seen and records[i]["g"] == group and caption.strip(),
+                    f"年表 {group} 的节点 {i} 未正确关联")
+            years.append(max(2017, records[i]["y"]))
+        require(years and years == sorted(set(years)), f"年表 {group} 列重复或顺序有误")
+    for entry in topics:
+        group = entry["g"]
+        ids = [s["id"] for s in entry["steps"]]
+        require(len(ids) == len(set(ids)) == 3 and all(
+            i in seen and records[i]["g"] == group for i in ids),
+            f"研究进展 {group} 需要三篇不同的同方向论文")
+        require(all(entry[k].strip() for k in ("title", "summary", "limit"))
+                and all(s["note"].strip() for s in entry["steps"]),
+                f"研究进展 {group} 缺少解读")
+
     edges = 0
     for p in papers:
         i, neighbors = p["id"], set()
@@ -97,6 +125,6 @@ def validate(files):
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent
     files = {name: (root / name).read_text(encoding="utf-8-sig")
-             for name in ("index.html", "styles.css", "papers.js", "app.js")}
+             for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css")}
     count, edges = validate(files)
     print(f"检查通过，共 {count} 篇论文、{edges} 条关联。")

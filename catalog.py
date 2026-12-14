@@ -15,7 +15,7 @@ def safe(text):
 
 def main():
     files = {name: (root / name).read_text(encoding="utf-8-sig")
-             for name in ("index.html", "styles.css", "papers.js", "app.js")}
+             for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css")}
     count, _ = validate(files)
     records = json.loads(files["papers.js"].strip()[len("const D = "):-1])
     lines = ["# PIR 论文目录", "", "[项目首页](README.md)", "",

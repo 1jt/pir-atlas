@@ -29,6 +29,8 @@ const group = {
     verify: ['验证与恶意安全', '如何发现服务器给了错误答案？', '#ac5267', [[27, 'Authenticated PIR', '检查取回的记录是否可信'], [53, 'VeriSimplePIR', '为 SimplePIR 增加验证'], [75, '小存储验证', '降低客户端持久存储']]],
     app: ['应用与扩展', '密码学原语如何变成现实中的查询服务？', '#417999', [[10, 'Checklist', '私密查询风险名单'], [207, 'Tiptoe', '隐藏网络搜索意图'], [65, 'Peer2PIR', '保护 IPFS 中的查询']]]
 };
+// Keep the same topic colors across the yearbook, mind map and paper drawer.
+for (const [key, , , tint] of fields) group[key][2]=tint;
 const G = Object.keys(group), C = g => '--c:' + group[g][2] + ';', papers = g => D.filter(p => p.g === g);
 const stories = [
     [
@@ -123,7 +125,7 @@ function note(msg) { let n = $('#toast'); n.hidden = false; n.textContent = msg;
 function iconBtn(action, label, icon) { return '<button data-action="' + action + '" title="' + label + '" aria-label="' + label + '">' + ic(icon, 19) + '</button>'; }
 const label = (p) => esc(p.v) + ' · ' + p.y + (p.y > 2026 ? ' 预告' : '');
 const linkBtn = (p, full = false) => '<button data-add="' + p.id + '" class="add ' + (compare.includes(p.id) ? 'chosen' : '') + '" aria-label="' + (compare.includes(p.id) ? '移出对比' : '加入对比') + '" title="' + (compare.includes(p.id) ? '移出对比' : '加入对比') + '">' + ic(compare.includes(p.id) ? 'check' : 'plus') + (full ? (compare.includes(p.id) ? '已加入对比' : '加入对比') : '') + '</button>';
-const source = p => '<div class="sources">' + (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noreferrer">' + ic('external') + '在线来源</a>' : '') + (p.more ? '<a href="' + esc(p.more) + '" target="_blank" rel="noreferrer">' + ic('external') + (p.id === 211 ? '后续分析' : p.id === 125 || p.id === 130 ? '作者介绍' : '会议目录') + '</a>' : '') + '</div>';
+const source = p => '<div class="sources">' + (p.url ? '<a href="' + esc(p.url) + '" target="_blank" rel="noreferrer">' + ic('external') + '在线来源</a>' : '') + (p.more ? '<a href="' + esc(p.more) + '" target="_blank" rel="noreferrer">' + ic('external') + (p.id === 46 ? '作者稿' : p.id === 211 ? '后续分析' : p.id === 125 || p.id === 130 ? '作者介绍' : '会议目录') + '</a>' : '') + '</div>';
 const tagbox = p => p.tags.length ? '<div class="tagbox">' + p.tags.map(k => '<span>' + esc(k) + '</span>').join('') + '</div>' : '';
 const norm = s => s.normalize('NFKC').toLowerCase().replace(/[\s.\-—·’'_:：‑–/]/g, '');
 for (const p of D)
@@ -131,17 +133,32 @@ for (const p of D)
 
 function match(p, q) { return q.toLowerCase().trim().split(/\s+/).every(k => p.key.includes(norm(k))); }
 
-function showTab(t, b = '') { hideTip(); tab = t; branch = b; $$('nav button').forEach(a => a.setAttribute('aria-pressed', a.dataset.tab === (tab === 'paths' ? 'lines' : tab))); root.className = tab; root.scrollTop = 0; if (t === 'lines')
-    lineage(); if (t === 'map')
-    b ? submap() : overview(); if (t === 'paths')
-    paths(); if (t === 'index')
-    indexPage(); if (t === 'net')
-    network(focal, true); remember(); }
+function showTab(t, b = '') {
+    if(!resolvingLocation && root.firstElementChild)
+        positionByPage.set(location.hash||'#home',root.scrollTop);
+    hideTip();
+    tab = t;
+    branch = b;
+    const active = ({lines:'guide', paths:'guide', subject:'atlas', primer:'atlas'})[t] || t;
+    $$('nav button').forEach(a => a.setAttribute('aria-pressed', a.dataset.tab===active));
+    root.className = tab;
+    root.scrollTop = 0;
+    if(t==='atlas') atlasHome();
+    if(t==='subject') subjectPage(b);
+    if(t==='guide') guidePage();
+    if(t==='primer') primerPage();
+    if(t==='lines') lineage();
+    if(t==='map') b ? submap() : overview();
+    if(t==='paths') paths();
+    if(t==='index') indexPage();
+    if(t==='net') network(focal, true);
+    remember();
+}
 const meta = p => '<div class="meta"><span class="category">' + group[p.g][0] + '</span><span>' + label(p) + '</span></div>';
 let x = 0, y = 0, z = 1, base = 1, w, h, drag;
 const bez = (a, b, c, d, t, opacity = 0.55, width = 1.5) => '<path d="M' + a + ' ' + b + ' C' + (a + (c - a) * .44) + ' ' + b + ' ' + (a + (c - a) * .56) + ' ' + d + ' ' + c + ' ' + d + '" stroke="' + t + '" stroke-opacity="' + opacity + '" stroke-width="' + width + '" fill="none"/>';
 
-function gridTop() { return '<div class="maphead"><div><b>研究全景</b><span class="vline"></span>' + G.length + ' 个方向 <span class="mut">/</span> ' + D.length + ' 篇文献</div><button data-action="help">收录说明 ' + ic('help', 15) + '</button></div>'; }
+function gridTop() { return '<div class="maphead"><div><b>思维导图</b><span class="vline"></span>' + G.length + ' 个方向 <span class="mut">/</span> ' + D.length + ' 篇文献</div><button data-action="help">收录说明 ' + ic('help', 15) + '</button></div>'; }
 
 function overview() {
     root.innerHTML = gridTop() + '<div id="board" aria-label="私有信息检索思维导图"><div id="scene"></div></div><div id="under"><div class="key">' + ic('pointer', 16) + '悬停预览<span>·</span>点击论文看详情<span>·</span>点击分支看全部</div><div class="zooms">' + iconBtn('minus', '缩小', 'minus') + '<button data-action="fit" id="zoom" title="回到全景">100%</button>' + iconBtn('plus', '放大', 'plus') + '<em></em>' + iconBtn('fit', '适应窗口', 'fit') + '</div></div>';
@@ -230,9 +247,9 @@ window.addEventListener('resize', () => { hideTip(); if (tab === 'map' && !branc
 
 function submap() {
     let a = group[branch], ps = papers(branch), years = [...new Set(ps.map(p => p.y))];
-    root.innerHTML = '<div class="sub" style="' + C(branch) + '"><div class="crumb"><button data-action="home">' + ic('left') + '研究全景</button><span>/</span>' + a[0] + '<div class="grow"></div><button data-lookup="' + branch + '">' + ic('book') + '索引筛选</button></div><div class="tree"><aside><div class="emblem">' + ic(branch, 25) + '</div><h1>' + a[0] + '</h1><p>' + a[1] + '</p><small>' + ps.length + ' 篇文献 · 按年份展开</small><button class="outline" data-read="' + G.indexOf(branch) + '">阅读演进脉络 ' + ic('arrow') + '</button></aside><div class="branches">' + years.map(y => '<div class="year"><time>' + y + '</time><div class="fan">' + ps.filter(p => p.y === y).map(p => '<button data-paper="' + p.id + '"><span>' + esc(p.n) + '</span><small>' + esc(p.s) + '</small><em>' + esc(p.v) + (p.y > 2026 ? ' · 预告' : '') + '</em></button>').join('') + '</div></div>').join('') + '</div></div><div class="siblings">' + G.filter(g => g !== branch).map(category).join('') + '</div></div>';
+    root.innerHTML = '<div class="sub" style="' + C(branch) + '"><div class="crumb"><button data-action="home">' + ic('left') + '思维导图</button><span>/</span>' + a[0] + '<div class="grow"></div><button data-lookup="' + branch + '">' + ic('book') + '索引筛选</button></div><div class="tree"><aside><div class="emblem">' + ic(branch, 25) + '</div><h1>' + a[0] + '</h1><p>' + a[1] + '</p><small>' + ps.length + ' 篇文献 · 按年份展开</small><button class="outline" data-read="' + G.indexOf(branch) + '">阅读演进脉络 ' + ic('arrow') + '</button></aside><div class="branches">' + years.map(y => '<div class="year"><time>' + y + '</time><div class="fan">' + ps.filter(p => p.y === y).map(p => '<button data-paper="' + p.id + '"><span>' + esc(p.n) + '</span><small>' + esc(p.s) + '</small><em>' + esc(p.v) + (p.y > 2026 ? ' · 预告' : '') + '</em></button>').join('') + '</div></div>').join('') + '</div></div><div class="siblings">' + G.filter(g => g !== branch).map(category).join('') + '</div></div>';
 }
-let focal = 29, trail = [];
+let focal = 104, trail = [];
 
 function network(id, back = false) {
     if (id !== focal && !back)
@@ -247,7 +264,7 @@ function network(id, back = false) {
                 (t === '对照' ? others : right).push([u, t, m]);
     const one = ([u, t, m]) => '<button class="relative" data-center="' + u.id + '" style="' + C(u.g) + '"><div><span class="rt rt' + t + '">' + t + '</span><strong>' + esc(u.n) + '</strong><time>' + u.y + (u.status ? ' · ' + (u.y > 2026 ? '预告' : u.v === 'ePrint' ? '预印本' : '海报') : '') + '</time></div><p>' + esc(m) + '</p></button>';
     const col = (list, desc) => '<section class="relcol">' + (list.slice().sort((a, b) => (a[1] === '改进' ? 0 : 1) - (b[1] === '改进' ? 0 : 1)).map(one).join('') || '<div class="absent">本图暂未收录' + desc + '。<br>可查看下方的同题对照或切换论文。</div>') + '</section>';
-    root.innerHTML = '<div class="page net"><div class="sectionhead"><div><div class="kicker">PAPER CONNECTIONS</div><h1>论文关系</h1></div><p>箭头从前作指向借鉴或改进它的论文。点击关联论文，可切换研究起点。</p></div><div class="chooser">' + (trail.length ? '<button class="outline" data-action="prior">' + ic('left') + '返回</button>' : '') + '<select aria-label="切换中心论文" id="focuspick">' + [...D].reverse().map(v => '<option value="' + v.id + '" ' + (v.id === id ? 'selected' : '') + '>' + v.y + ' · ' + esc(v.n) + '</option>').join('') + '</select>' + [29, 46, 17, 53, 202].map((j, i) => '<button data-center="' + j + '" aria-pressed="' + (j === id) + '">' + ['SimplePIR', 'Piano', '恒重码 PIR', 'VeriSimplePIR', 'LMW'][i] + '</button>').join('') + '</div><div class="netlabels"><span>相关前作 · ' + left.length + '</span><span>当前论文</span><span>后续工作 · ' + right.length + '</span></div><div class="graph"><svg class="netlines" aria-hidden="true"></svg>' + col(left, '直接前作') + '<section id="focuscard" style="' + C(p.g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><strong>' + esc(p.s) + '</strong><p>' + esc(p.how) + '</p><button data-open="' + id + '" class="primary">论文详情 ' + ic('arrow') + '</button></section>' + col(right, '直接后续工作') + '</div>' + (others.length ? '<h3 class="contrast">同题对照 · ' + others.length + ' <small>按问题配对，无继承含义</small></h3><div class="related">' + others.map(one).join('') + '</div>' : '') + '</div>';
+    root.innerHTML = '<div class="page net"><div class="sectionhead"><div><div class="kicker">PAPER CONNECTIONS</div><h1>论文关系</h1></div><p>箭头从前作指向借鉴或改进它的论文。点击关联论文，可切换研究起点。</p></div><div class="chooser">' + (trail.length ? '<button class="outline" data-action="prior">' + ic('left') + '返回</button>' : '') + '<select aria-label="切换中心论文" id="focuspick">' + [...D].reverse().map(v => '<option value="' + v.id + '" ' + (v.id === id ? 'selected' : '') + '>' + v.y + ' · ' + esc(v.n) + '</option>').join('') + '</select>' + [104, 29, 46, 17, 53, 202].map((j, i) => '<button data-center="' + j + '" aria-pressed="' + (j === id) + '">' + ['CGKS', 'SimplePIR', 'Piano', '恒重码 PIR', 'VeriSimplePIR', 'LMW'][i] + '</button>').join('') + '</div><div class="netlabels"><span>相关前作 · ' + left.length + '</span><span>当前论文</span><span>后续工作 · ' + right.length + '</span></div><div class="graph"><svg class="netlines" aria-hidden="true"></svg>' + col(left, '直接前作') + '<section id="focuscard" style="' + C(p.g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><strong>' + esc(p.s) + '</strong><p>' + esc(p.how) + '</p><button data-open="' + id + '" class="primary">论文详情 ' + ic('arrow') + '</button></section>' + col(right, '直接后续工作') + '</div>' + (others.length ? '<h3 class="contrast">同题对照 · ' + others.length + ' <small>按问题配对，无继承含义</small></h3><div class="related">' + others.map(one).join('') + '</div>' : '') + '</div>';
     $('#focuspick').onchange = e => network(+e.target.value);
     root.scrollTop = 0;
     drawEdges();
@@ -277,25 +294,157 @@ function paths() {
         drawCost();
 }
 
-function select(key, label, options) { return '<select aria-label="' + label + '" data-filter="' + key + '"><option value="">' + label + '</option>' + options.map(o => '<option value="' + esc(o) + '" ' + (filter[key] === String(o) ? 'selected' : '') + '>' + esc(key === 'g' ? group[o][0] : o) + '</option>').join('') + '</select>'; }
+function select(key, label, options) {
+    const items = options.map(o => '<option value="' + esc(o) + '" ' + (filter[key] === String(o) ? 'selected' : '') + '>' + esc(key === 'g' ? group[o][0] : o) + '</option>');
+    return '<select aria-label="' + label + '" data-filter="' + key + '"><option value="">' + label + '</option>' + items.join('') + '</select>';
+}
+
 const clear = () => filter = { q: '', y: '', v: '', g: '', scope: '', tag: '' };
 const unique = k => [...new Set(D.map(p => p[k]))];
+const librarySections = [
+    ['', '全部文献', () => true],
+    ['PIR 主题论文', 'PIR 主题', p => p.main && !p.adj],
+    ['邻近研究', '邻近研究', p => p.adj],
+    ['早期基础', '早期基础', p => p.y < 2018],
+    ['海报、预印本与预告', '海报、预印本与预告', p => p.status],
+    ['2018–2026 会议与会刊', '2018–2026 会议与会刊', p => p.main],
+    ['安全四大', '安全四大', p => ['S&P','USENIX Security','CCS','NDSS'].includes(p.v) && p.main],
+    ['密码三大', '密码三大', p => ['CRYPTO','EUROCRYPT','ASIACRYPT'].includes(p.v) && p.main],
+    ['收藏','我的收藏',p=>savedPapers.has(p.id)],
+];
+const libraryScope = new Map(librarySections.map(([key, , test]) => [key, test]));
+const libraryTier = p => p.status ? 3 : p.adj ? 2 : p.main ? 0 : 1;
+const libraryStatus = p => p.status ? p.status.split(' · ')[0].replace(/^\d{4} /,'') : p.adj ? '邻近研究' : !p.main ? '早期基础' : '';
+const venueNames = {
+    'S&P': 'IEEE Symposium on Security and Privacy|IEEE S&P|IEEE SP|Oakland|SP|IEEE Security and Privacy',
+    'USENIX Security': 'USENIX Security Symposium|USENIX Sec|USENIX|USENIXSEC',
+    CCS: 'ACM Conference on Computer and Communications Security|ACM SIGSAC Conference on Computer and Communications Security|ACM CCS',
+    NDSS: 'Network and Distributed System Security Symposium',
+    ASIACRYPT: 'International Conference on the Theory and Application of Cryptology and Information Security|亚洲密码年会',
+    EUROCRYPT: 'International Conference on the Theory and Applications of Cryptographic Techniques|欧洲密码年会',
+    CRYPTO: 'International Cryptology Conference|美密|美国密码年会',
+    TCC: 'Theory of Cryptography Conference',
+    ISIT: 'IEEE International Symposium on Information Theory|IEEE ISIT',
+    PETS: 'Privacy Enhancing Technologies Symposium|PoPETs|Proceedings on Privacy Enhancing Technologies',
+    PVLDB: 'Proceedings of the VLDB Endowment|VLDB',
+    STOC: 'ACM Symposium on Theory of Computing',
+    FOCS: 'IEEE Symposium on Foundations of Computer Science',
+    SOSP: 'ACM Symposium on Operating Systems Principles',
+    OSDI: 'USENIX Symposium on Operating Systems Design and Implementation',
+    ICLR: 'International Conference on Learning Representations',
+    ITCS: 'Innovations in Theoretical Computer Science',
+    ITC: 'Information Theoretic Cryptography',
+    SODA: 'ACM SIAM Symposium on Discrete Algorithms',
+    FC: 'Financial Cryptography and Data Security',
+    HPCA: 'IEEE International Symposium on High Performance Computer Architecture',
+    AsiaCCS: 'ACM Asia Conference on Computer and Communications Security',
+    ICS: 'International Conference on Supercomputing',
+    ACSAC: 'Annual Computer Security Applications Conference',
+    INFOCOM: 'IEEE Conference on Computer Communications',
+    ePrint: 'IACR Cryptology ePrint Archive',
+};
+const venueAliases = new Map();
+for (const v of unique('v')) {
+    for (const phrase of [v, ...(venueNames[v] || '').split('|').filter(Boolean)])
+        venueAliases.set(norm(phrase), v);
+}
+// A complete venue abbreviation is exact. In particular, CRYPTO must not match EUROCRYPT.
+function librarySearch(query) {
+    const words = query.trim().split(/\s+/).map(norm).filter(Boolean);
+    const idx = words.findIndex(w => /^\d{4}$/.test(w));
+    const year = idx === -1 ? '' : words.splice(idx, 1)[0];
+    let venue = '';
+    for (let start = 0; start < words.length && !venue; start++) {
+        for (let end = words.length; end > start; end--) {
+            venue = venueAliases.get(words.slice(start,end).join('')) || '';
+            if (venue) { words.splice(start,end-start); break; }
+        }
+    }
+    const phrase = words.join('');
+    const rank = p => {
+        if (!phrase) return 0;
+        const names = p.n.split(/\s*\/\s*/).map(norm);
+        if (names.includes(phrase)) return 0;
+        if (names.some(n => n.startsWith(phrase))) return 1;
+        if (names.some(n => n.includes(phrase))) return 2;
+        if (norm(p.title).includes(phrase) || norm(p.alias || '').includes(phrase)) return 3;
+        return 4;
+    };
+    return {
+        rank,
+        matches(p) {
+            if ((venue && p.v !== venue) || (year && String(p.y) !== year)) return false;
+            const terms = [p.key, norm(venueNames[p.v] || ''), norm(p.status || libraryStatus(p))];
+            return words.every(k => terms.some(t => t.includes(k)));
+        }
+    };
+}
+let libraryPrimary = true;
+function librarySort(query, primary = true, desc = true) {
+    return (a,b) => query.rank(a) - query.rank(b) ||
+        (primary ? libraryTier(a) - libraryTier(b) : 0) ||
+        (a.y - b.y) * (desc ? -1 : 1) || a.n.localeCompare(b.n, 'zh-CN');
+}
 
 function indexPage() {
-    root.innerHTML = '<div class="page"><div class="sectionhead"><div><div class="kicker">BIBLIOGRAPHY</div><h1>论文索引</h1></div><button data-action="csv" class="outline">' + ic('down') + '导出筛选结果</button></div><div class="filters"><label>' + ic('search') + '<input id="query" aria-label="搜索论文" placeholder="搜方案、题名或技术…" value="' + esc(filter.q) + '"></label>' + select('g', '全部方向', G) + select('y', '全部年份', unique('y').reverse()) + select('v', '全部会议', unique('v').sort()) + select('tag', '技术特征', [...new Set(D.flatMap(p => p.tags))]) + select('scope', '收录范围', ['2018–2026 会议与会刊', 'PIR 主题论文', '安全四大', '密码三大', '早期基础', '邻近研究', '海报、预印本与预告']) + '<button data-action="clear">清空</button></div><div id="results"></div></div>';
+    const tabs = [librarySections[0],librarySections[8],...librarySections.slice(1,5)].map(([key, name, test]) =>
+        '<button data-scope="' + esc(key) + '"><span>' + name + '</span><small>' + D.filter(test).length + '</small></button>').join('');
+    root.innerHTML = '<div class="page library"><div class="sectionhead"><h1>论文索引</h1>' +
+        '<button data-action="csv" class="outline">' + ic('down') + '导出 CSV</button></div>' +
+        '<div class="lib-tabs" role="group" aria-label="文献类型">' + tabs + '</div>' +
+        '<div class="filters"><label>' + ic('search',19) +
+        '<input type="search" id="query" autocomplete="off" aria-label="搜索论文" placeholder="搜方案、题名、会议或技术" value="' + esc(filter.q) + '"></label>' +
+        select('g', '全部方向', G) + select('y', '全部年份', unique('y').sort((a,b)=>b-a)) +
+        select('v', '全部会议', unique('v').sort()) + select('tag', '技术特征', [...new Set(D.flatMap(p => p.tags))]) +
+        select('scope', '收录范围', [5,6,7,1,2,3,4,8].map(i=>librarySections[i][0])) +
+        '<button data-action="clear">清空筛选</button></div>' +
+        '<div class="lib-bar"><span aria-live="polite" id="lib-count"></span>' +
+        '<label><input id="lib-core" type="checkbox" ' + (libraryPrimary ? 'checked' : '') + '>PIR 主题优先</label>' +
+        '<button data-action="sort"></button></div><div id="results"></div></div>';
     $('#query').oninput = e => { filter.q = e.target.value; results(); };
-    $$('[data-filter]').forEach(a => a.onchange = () => { filter[a.dataset.filter] = a.value; results(); });
+    $$('.library [data-filter]').forEach(a => a.onchange = () => { filter[a.dataset.filter] = a.value; results(); });
+    $$('.lib-tabs button').forEach(a => a.onclick = () => {
+        filter.scope = a.dataset.scope;
+        $('[data-filter="scope"]').value = filter.scope;
+        results();
+    });
+    $('#lib-core').onchange = e => { libraryPrimary = e.target.checked; results(); };
     results();
 }
 
 function filtered() {
-    let f = filter, s = f.scope;
-    return D.filter(p => (!f.tag || p.tags.includes(f.tag)) && (!f.g || p.g === f.g) && (!f.v || p.v === f.v) && (!f.y || String(p.y) === f.y) && match(p, f.q) && (!s || (s === 'PIR 主题论文' && p.main && !p.adj) || (s === '安全四大' && ['S&P', 'USENIX Security', 'CCS', 'NDSS'].includes(p.v) && p.main) || (s === '密码三大' && ['CRYPTO', 'EUROCRYPT', 'ASIACRYPT'].includes(p.v) && p.main) || (s === '早期基础' && p.y < 2018) || (s === '邻近研究' && p.adj) || (s === '海报、预印本与预告' && p.status) || (s === '2018–2026 会议与会刊' && p.main))).sort((a, b) => (a.y - b.y) * (newest ? -1 : 1) || a.n.localeCompare(b.n));
+    const f = filter, query = librarySearch(f.q);
+    return D.filter(p => (!f.tag || p.tags.includes(f.tag)) && (!f.g || p.g === f.g) &&
+        (!f.v || p.v === f.v) && (!f.y || String(p.y) === f.y) && libraryScope.get(f.scope)(p) &&
+        query.matches(p)).sort(librarySort(query, libraryPrimary, newest));
 }
 
 function results() {
-    let r = filtered();
-    $('#results').innerHTML = '<div class="reshead">当前 ' + r.length + ' / ' + D.length + ' 篇<span></span><button data-action="sort">' + ic('sort') + (newest ? '从新到旧' : '从旧到新') + '</button></div><div class="indexlist">' + (r.map(p => '<div style="' + C(p.g) + '"><button class="row" data-paper="' + p.id + '"><div><strong>' + esc(p.n) + '</strong><small>' + esc(p.title) + '</small></div><div><b>' + p.y + '</b><small>' + esc(p.v) + '</small></div><div><span class="category">' + group[p.g][0] + '</span></div><p>' + esc(p.s) + (p.status ? '<small>' + esc(p.status) + '</small>' : '') + '</p></button>' + linkBtn(p) + '</div>').join('') || '<p class="empty">没有符合筛选条件的论文。<button data-action="clear">清空筛选</button></p>') + '</div>';
+    const r = filtered();
+    $$('.lib-tabs button').forEach(a => a.setAttribute('aria-pressed', a.dataset.scope === filter.scope));
+    $('#lib-count').textContent = r.length + ' 条' + (r.length < D.length ? ' / ' + D.length : '');
+    $('.lib-bar [data-action="sort"]').innerHTML = ic('sort',15) + (newest ? '从新到旧' : '从旧到新');
+    $('.library [data-action="csv"]').disabled = !r.length;
+    const results = $('#results');
+    if(filter.scope==='收藏'&&!savedPapers.size){
+        results.innerHTML='<div class="lib-empty"><strong>还没有收藏论文</strong><p>打开一篇论文，点击题名下的“收藏”。清单只保存在当前浏览器，可以用 CSV 导出。</p><button data-action="clear">浏览全部文献</button></div>';
+        return;
+    }
+    if (!r.length) {
+        results.innerHTML = '<div class="lib-empty"><strong>没有符合条件的文献</strong><p>' +
+            (filter.q.trim() ? '试试更短的方案名，或只输入会议和年份，如 S&P 2024。' : '可以先放宽年份或会议范围，再选技术特征。') +
+            '</p><button data-action="clear">清空条件，查看全部 ' + D.length + ' 条</button></div>';
+        return;
+    }
+    results.innerHTML = '<div class="lib-head"><span>方案与题名</span><span>年份与会议</span><span>研究方向</span><span>贡献</span><span>对比</span></div>' +
+        '<div class="indexlist">' + r.map(p => {
+            const status = libraryStatus(p);
+            return '<div style="' + C(p.g) + '"><button class="row" data-paper="' + p.id +
+                '"><div><strong>' + esc(p.n) + '</strong>' + (status ? '<em class="' + (p.status ? 'unconfirmed' : '') +
+                '" title="' + esc(p.status || status) + '">' + esc(status) + '</em>' : '') +
+                '<small>' + esc(p.title) + '</small></div><div><b>' + p.y + '</b><small>' + esc(p.v) +
+                '</small></div><div>' + esc(group[p.g][0]) + '</div><p>' + esc(p.s) + '</p></button>' + linkBtn(p) + '</div>';
+        }).join('') + '</div>';
 }
 
 function csv() {
@@ -311,35 +460,89 @@ function csv() {
 }
 
 function dialog(type, html) { hideTip(); if (!visible())
-    lastFocus = document.activeElement; modal.className = type; modal.innerHTML = html; if (!visible())
+    lastFocus = document.activeElement; modal.className = type; modal.innerHTML = html; modal.setAttribute('aria-label', $('.dhead b', modal)?.textContent || '论文'); if (!visible())
     modal.showModal(); modal.scrollTop = 0; $('.dialogbody', modal)?.scrollTo(0, 0); let focus = $('input:not([type=range])', modal) || $('button', modal); focus?.focus({ preventScroll: true }); remember(); }
 
 function topbar(title, back = false) { return '<div class="dhead">' + (back ? iconBtn('back', '返回', 'back') : '') + '<b>' + title + '</b><div class="grow"></div>' + iconBtn('close', '关闭', 'close') + '</div>'; }
 
 function search(q = '') {
-    dialog('find', topbar('搜索论文') + '<div class="qbox">' + ic('search', 20) + '<input id="global" aria-label="搜索" autocomplete="off" placeholder="试试 Piano、关键词、次线性或验证…" value="' + esc(q) + '"></div><div class="dialogbody" id="found"></div>');
-    let input = $('#global');
+    dialog('find', topbar('搜索论文') + '<div class="qbox">' + ic('search',20) +
+        '<input type="search" id="global" aria-label="搜索" autocomplete="off" placeholder="方案、关键词，或会议 + 年份" value="' +
+        esc(q) + '"></div><div class="dialogbody" id="found"></div>');
+    const input = $('#global');
     input.oninput = () => {
-        let q = input.value.trim(), r = q ? D.filter(p => match(p, q)).sort((a, b) => Number(norm(b.n).includes(norm(q))) - Number(norm(a.n).includes(norm(q))) || b.y - a.y) : [29, 46, 53, 30, 68, 62, 38, 75].map(pick);
-        $('#found').innerHTML = '<div class="rlabel">' + (q ? '匹配到 ' + r.length + ' 篇' : '常用入口') + '</div>' + r.map(p => '<button data-open="' + p.id + '" style="' + C(p.g) + '"><b>' + esc(p.n) + '</b><small>' + label(p) + '</small><p>' + esc(p.s) + '</p></button>').join('') + (r.length ? '' : '<p class="empty">换一个更短的关键词试试。</p>');
+        const text = input.value.trim(), query = librarySearch(text);
+        const r = text ? D.filter(query.matches).sort(librarySort(query)) : [104,111,100,1,17,27,202,46].map(pick);
+        $('#found').innerHTML = '<div class="rlabel" aria-live="polite">' +
+            (text ? '找到 ' + r.length + ' 条文献' : '从奠基工作到代表方案') + '</div>' +
+            r.map(p => '<button data-open="' + p.id + '" style="' + C(p.g) + '"><b>' + esc(p.n) +
+                '</b><small>' + label(p) + (p.status && p.y <= 2026 || p.adj ? ' · ' + esc(libraryStatus(p)) : '') +
+                '</small><p>' + esc(p.s) + '</p></button>').join('') +
+            (r.length ? '' : '<p class="empty">没有匹配项。可以试试“关键词检索”或“S&P 2024”。</p>');
+        $('#found').scrollTop = 0;
     };
     input.oninput();
-    input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing)
-        $('#found button')?.click(); if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        $('#found button')?.focus();
-    } };
+    input.onkeydown = e => {
+        if (e.isComposing) return;
+        if (e.key === 'Enter') $('#found button')?.click();
+        if (e.key === 'ArrowDown') { e.preventDefault(); $('#found button')?.focus(); }
+    };
 }
 
 function comparison() {
-    dialog('comparison', topbar('论文对比 · ' + compare.length + ' / 4') + '<div class="dialogbody"><p class="notice">吞吐、延迟、通信与存储是不同指标。请先核对库大小、记录长度、硬件和安全模型。</p><div class="comps" style="--cols:' + Math.max(2, compare.length) + '">' + compare.map(pick).map(p => '<section style="' + C(p.g) + '"><div class="rm"><span class="category">' + group[p.g][0] + '</span><button data-add="' + p.id + '" aria-label="移出对比">' + ic('close') + '</button></div><button class="cmpname" data-open="' + p.id + '">' + esc(p.n) + ic('next') + '</button><small>' + label(p) + '</small>' + tagbox(p) + '<h4>核心贡献</h4><p>' + esc(p.s) + '</p><h4>功能与方法</h4><p>' + esc(p.how) + '</p><h4>效率与限制</h4><p>' + esc(p.cost) + '</p>' + source(p) + '</section>').join('') + (compare.length < 2 ? '<button class="addcomp" data-action="pick">' + ic('plus') + '选择论文</button>' : '') + '</div><div class="cfoot">' + (compare.length && compare.length < 4 ? '<button class="outline" data-action="pick">' + ic('plus') + '继续添加</button>' : '') + (compare.length ? '<button data-action="empty">清空对比</button>' : '<button class="outline" data-action="demo">示例 · 同时看 SimplePIR、Piano 和 YPIR</button>') + '</div></div>');
+    const papers = compare.map(pick);
+    const buttons = '<div class="cfoot"><button data-action="empty">清空对比</button>' +
+        (papers.length < 4 ? '<button class="outline" data-action="pick">' + ic('plus') + '添加论文</button>' : '') + '</div>';
+    let body = '';
+    if (!papers.length) {
+        const examples = [
+            ['查询怎样从多台服务器变成一台？', [104,111]],
+            ['请求和回复分别怎么压缩？', [100,4,13]],
+            ['数据库更新时，提示怎么维护？', [46,62]],
+            ['验证答案需要谁提供可信摘要？', [27,53]]
+        ];
+        body = '<div class="dialogbody lib-examples"><h2>选一个问题开始对比</h2>' +
+            examples.map(([question,ids],i) => '<button data-example="' + i + '"><span>' + question + '<small>' +
+                ids.map(id => esc(pick(id).n)).join('　/　') + '</small></span>' + ic('arrow',19) + '</button>').join('') +
+            '<button data-action="pick" class="outline">' + ic('plus') + '自行选择论文</button></div>';
+        dialog('comparison', topbar('论文对比') + body);
+        $$('.lib-examples [data-example]').forEach((button,i) => button.onclick = () => {
+            compare = examples[i][1].slice();
+            sync();
+            comparison();
+        });
+        return;
+    }
+    const n = papers.length;
+    const labels = [
+        ['主要贡献', p => esc(p.s)],
+        ['性能与代价', p => esc(p.cost)],
+        ['技术方法', p => esc(p.how)],
+        ['研究方向', p => esc(group[p.g][0]) + tagbox(p)],
+        ['原文', p => source(p)]
+    ];
+    const heads = papers.map(p => '<th scope="col"><div><button class="cmpname" data-open="' + p.id + '">' +
+        esc(p.n) + ic('next',14) + '</button><button data-add="' + p.id + '" aria-label="移出对比" title="移出对比">' +
+        ic('close') + '</button></div><small>' + label(p) + (p.status && p.y <= 2026 || p.adj ? ' · ' + esc(libraryStatus(p)) : '') +
+        '</small></th>').join('');
+    const rows = labels.map(([name, value]) => '<tr><th scope="row">' + name + '</th>' +
+        papers.map(p => '<td>' + value(p) + '</td>').join('') + '</tr>').join('');
+    const relations = papers.flatMap(p => p.links.filter(([id]) => compare.includes(id)).map(([id,kind,why]) =>
+        '<p><b>' + esc(p.n) + ' · ' + esc(kind) + ' · ' + esc(pick(id).n) + '</b>' + esc(why) + '</p>'));
+    body = '<div class="dialogbody lib-compare">' +
+        '<p class="notice">' + (n === 1 ? '已选 1 篇。添加另一篇后，可以逐行对照。' : '各论文沿用原实验条件。比较数值前，请核对库大小、记录长度、硬件和安全模型。') +
+        '</p><div class="lib-matrix" tabindex="0" aria-label="论文对比表，可横向滚动"><table style="--columns:' + n + '">' +
+        '<thead><tr><th scope="col">方案</th>' + heads + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+        (relations.length ? '<div class="lib-relations"><h3>论文之间的联系</h3>' + relations.join('') + '</div>' : '') +
+        '</div>';
+    dialog('comparison', topbar('论文对比 · ' + n + ' / 4') + body + buttons);
 }
 
 function detail(id) {
     let p = pick(id), g = p.g, incoming = p.links.map(([j, t, m]) => [pick(j), t, m]), outgoing = D.flatMap(u => u.links.filter(l => l[0] === id).map(l => [u, l[1], l[2]]));
     function rel(arr, t, pre) { if (!arr.length)
         return ''; return '<h4>' + t + ' · ' + arr.length + '</h4><div class="rels">' + arr.map(([o, k, m]) => '<button data-follow="' + o.id + '"><div><span class="' + (k === '改进' ? 'imp' : '') + '">' + (k === '对照' ? k : pre ? '本文' + k : k + '本文') + '</span><strong>' + esc(o.n) + '</strong><time>' + o.y + '</time>' + ic('next', 14) + '</div><p>' + esc(m) + '</p></button>').join('') + '</div>'; }
-    dialog('drawer', topbar('论文详情', stack.length > 1).replace('<div class="grow"></div>', '<div class="grow"></div><button data-center="' + p.id + '">' + ic('multi') + '关系图</button>') + '<div class="dialogbody" style="' + C(g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><div class="en">' + esc(p.title) + '</div>' + tagbox(p) + (p.status || p.adj ? '<div class="flag">' + esc(p.status || '相关应用或邻近问题') + '</div>' : '') + '<div class="quote">' + esc(p.s) + '</div><h4>方法</h4><p>' + esc(p.how) + '</p><h4>性能与限制</h4><p>' + esc(p.cost) + '</p>' + source(p) + ([29, 54].includes(id) ? '<details class="math"><summary>查多少次，SimplePIR 更省流量？</summary>' + traffic() + '</details>' : '') + (p.version ? '<p class="ver">' + esc(p.version) + '</p>' : '') + '<div class="division"></div>' + rel(incoming, '关联前作与对照', true) + rel(outgoing, '后续研究与对照', false) + '<button class="sectionlink" data-group="' + g + '">' + ic(g) + '浏览「' + group[g][0] + '」分支 ' + ic('arrow') + '</button></div><div class="dactions">' + linkBtn(p, true) + '<button class="primary" data-action="compare">查看对比 (' + compare.length + ') ' + ic('arrow') + '</button></div>');
+    dialog('drawer', topbar('论文详情', stack.length > 1).replace('<div class="grow"></div>', '<div class="grow"></div><button data-center="' + p.id + '">' + ic('multi') + '关系图</button>') + '<div class="dialogbody" style="' + C(g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><div class="en">' + esc(p.title) + '</div>' + readingActions(p.id) + tagbox(p) + (p.status || p.adj ? '<div class="flag">' + esc(p.status || '相关应用或邻近问题') + '</div>' : '') + '<div class="quote">' + esc(p.s) + '</div><h4>方法</h4><p>' + esc(p.how) + '</p><h4>性能与限制</h4><p>' + esc(p.cost) + '</p>' + source(p) + ([29, 54].includes(id) ? '<details class="math"><summary>查多少次，SimplePIR 更省流量？</summary>' + traffic() + '</details>' : '') + (p.version ? '<p class="ver">' + esc(p.version) + '</p>' : '') + '<div class="division"></div>' + rel(incoming, '关联前作与对照', true) + rel(outgoing, '后续研究与对照', false) + '<button class="sectionlink" data-group="' + g + '">' + ic(g) + '浏览「' + group[g][0] + '」分支 ' + ic('arrow') + '</button></div><div class="dactions">' + linkBtn(p, true) + '<button class="primary" data-action="compare">查看对比 (' + compare.length + ') ' + ic('arrow') + '</button></div>');
     if ([29, 54].includes(id))
         drawCost();
 }
@@ -347,7 +550,7 @@ function detail(id) {
 function help() {
     let n = D.filter(p => p.main).length, a = D.filter(p => p.y < 2018).length, topics = [
         ['PIR 保护什么？', '客户端从数据库取走目标记录，服务器难以判断查的是哪条。它本身不保证答案正确、客户端只能看到一条，或所有访问元数据都被隐藏。'],
-        ['从哪里开始读？', '首页按问题画出八条技术路线。鼠标移到节点上看方法和代价，点击可读详情。想按年份读，选右上角的“按时间读”。找某一类论文，可以从思维导图进入。'],
+        ['从哪里开始读？', '第一次接触 PIR，可以在首页演示一次查询。按时间找论文用研究年表，想知道某个方向进展到哪一步，点研究方向。技术路线里的箭头表示不同方案之间的关系。'],
         ['如何理解研究联系？', '“改进”表示直接扩展某个方案、证明或结果，可能只改进一项指标。“借鉴”表示复用技术或模型。“对照”由编者按问题配对，不表示引用或先后继承。同年工作不推断优先权。'],
         ['如何比较性能？', 'N 通常是记录数，按位定义时指比特数。吞吐是单位时间处理的数据库大小，码率常指有用数据与下载量的比值。成本需区分离线和在线、单次和摊销、单核和整机。倍数沿用各文实验或理论模型。'],
         ['提示、预处理和有状态', '提示（hint）是在目标确定前算好的辅助数据。它可能一直复用，也可能用后就要补。免下载提示仍可能有服务器端预处理。有状态意味着跨次查询保留信息。'],
@@ -355,7 +558,7 @@ function help() {
         ['常见密码学缩写', 'FHE 是全同态加密，能在密文上计算。LWE 和 RLWE 是利用带噪线性问题的安全假设。PRF 是伪随机函数，DPF 把只在指定位置非零的函数拆成多份。PSI 是私有集合求交，OT 是不经意传输。'],
         ['收录口径 · 2026-12-12', '共 ' + D.length + ' 条，其中 2018–2026 年会议及会刊 ' + n + ' 条，2018 年前基础文献 ' + a + ' 条，其余为海报、预印本或预告。上述 ' + n + ' 条中有 ' + D.filter(p => p.main && p.adj).length + ' 条相关应用或邻近研究，其余 ' + D.filter(p => p.main && !p.adj).length + ' 条划为 PIR 主题论文。主查 S&P、CCS、USENIX Security、NDSS、CRYPTO、EUROCRYPT、ASIACRYPT、TCC，同时补查理论、数据库与系统会议。PETS / PoPETs、PVLDB 按会议关联出版物列入。'],
         ['边界与去重', '按工作去重，英文标题采用会议版或对应作者版本。计数包含能说明技术来源或用途的邻近研究。信息论容量、图学习、硬件及其他交叉应用为选读，未逐卷穷尽。省略同一论文的幻灯、重复稿、教材和没有具体 PIR 贡献的资料。'],
-        ['使用与来源', '下载整个项目后可离线浏览图谱。查看论文来源需联网。论文索引可按会议、年份和技术特征筛选，也可导出筛选结果。技术特征是从代表方案摘录的辅助标签，可能只对应论文中的一个变体，未标记不代表不支持。按 / 搜索，按 Esc 关闭弹窗。']
+        ['使用与来源', '首页每条细线代表一篇文献，颜色表示主题。曲线的交叉不代表引用。收藏只保存在当前浏览器，清理网站数据会移除收藏。下载整个项目后可离线浏览图谱。查看论文来源需联网。论文索引可按会议、年份和技术特征筛选，也可导出筛选结果。技术特征是从代表方案摘录的辅助标签，可能只对应论文中的一个变体，未标记不代表不支持。按 / 搜索，按 Esc 关闭弹窗。']
     ];
     dialog('drawer', topbar('阅读指南与收录说明') + '<div class="dialogbody guide">' + topics.map(([t, d]) => '<h4>' + t + '</h4><p>' + d + '</p>').join('') + '</div>');
 }
@@ -384,6 +587,12 @@ document.addEventListener('pointerover', e => { let a = e.target.closest('[data-
     return; hideTip(); hoverTimer = setTimeout(() => preview(a), 155); });
 document.addEventListener('pointerout', e => { let a = e.target.closest('[data-paper]'); if (a && !a.contains(e.relatedTarget))
     hideTip(); });
+document.addEventListener('focusin', e=>{
+    const b=e.target.closest('[data-paper]');
+    if(!b || !b.matches(':focus-visible'))return;
+    hideTip();hoverTimer=setTimeout(()=>{if(document.activeElement===b)preview(b)},230);
+});
+document.addEventListener('focusout',hideTip);
 document.addEventListener('scroll', hideTip, true);
 window.addEventListener('blur', hideTip);
 
@@ -398,17 +607,25 @@ function sync() {
 
 function close() { modal.close(); hideTip(); if (lastFocus?.isConnected)
     lastFocus.focus({ preventScroll: true }); }
+function dismiss() {
+    if (location.hash.startsWith('#paper=') && paperOrigin && history.state?.origin === paperOrigin)
+        history.back();
+    else close();
+}
+modal.addEventListener('cancel', e => {
+    if (paperOrigin) { e.preventDefault(); dismiss(); }
+});
 modal.addEventListener('click', e => { if (e.target === modal) {
     const r = modal.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-        close();
+        dismiss();
 } });
 document.addEventListener('keydown', e => { if ((e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k')) && !e.target.matches('input,select,textarea')) {
     e.preventDefault();
     search();
 } if (e.key === 'Escape') {
     hideTip();
-    if (!visible() && branch)
+    if (!visible() && branch && tab==='map')
         showTab('map');
 } if (e.target.matches('#found button') && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
     e.preventDefault();
@@ -434,10 +651,9 @@ document.addEventListener('click', e => {
         return;
     }
     if (d.tab) {
-        if (a.id === 'brand') {
-            currentLine = 0;
-            chosen = 29;
-        }
+        if (d.tab==='atlas' && a.closest('header')) atlasMode = 'timeline';
+        if (d.tab==='index') clear();
+        if (visible()) close();
         showTab(d.tab);
         return;
     }
@@ -527,7 +743,7 @@ document.addEventListener('click', e => {
             search();
             break;
         case 'close':
-            close();
+            dismiss();
             break;
         case 'back':
             stack.pop();
@@ -706,12 +922,14 @@ const routes = [
         ], extra: [[209, 207]]
     }
 ];
-let currentLine = 0, chosen = 29;
+// Keep the route selector and the problem directory in the same order.
+routes.sort((a,b)=>guideEntries.findIndex(x=>x[0]===a.id)-guideEntries.findIndex(x=>x[0]===b.id));
+let currentLine = 0, chosen = routes[0].rows[0][0];
 const lineColors = ['#222a37', '#16675c', '#3859b7', '#a6452c'];
 const marks = {
     29: ['10 GB/s', '单核吞吐 · 1 GB 数据库'], 38: ['6.37 GB/s', '吞吐 · 8 GB 数据库'], 54: ['12.1 GB/s', '单核吞吐 · 32 GB 数据库'],
     80: ['4.5 MB', '压缩后的在线通信 · 批取 256 条'], 73: ['50%', '相对 YPIR 的最大在线通信降幅'], 53: ['1.1–1.5 倍', '在线通信 · 相对 SimplePIR'], 75: ['512 KiB', '客户端常驻存储 · 8 GiB 数据库'],
-    1: ['≈ √N', '双服务器版在线工作量'], 46: ['73 ms', '100 GB 库 · 网络往返 60 ms'], 62: ['多对数级', '修改一条记录的最坏更新时间'], 35: ['4.5 ms', '单服务器版 · 8 GB 库的摊销时间'],
+    1: ['≈ √N', '双服务器版在线工作量'], 46: ['73 ms', '作者稿 · 100 GB 库 · 网络往返 60 ms'], 62: ['多对数级', '修改一条记录的最坏更新时间'], 35: ['4.5 ms', '单服务器版 · 8 GB 库的摊销时间'],
     100: ['1/274', '最短请求相对 XPIR 的比例'], 4: ['128 KB', '读取 30 KB 记录时的回复大小'], 13: ['1.9 GB/s', '流式打包版 · 百万级记录'], 17: ['10 倍', '相等判断算子的最高加速比'],
     27: ['< 1.2 核秒', '双服务器版 · 3 GiB 公钥库'], 30: ['约 4 kB', '回复大小 · 100 万条 256 B 记录'],
     28: ['21 KB', '回复大小 · 2²⁰ 条 256 B 记录'], 202: ['多对数级', '预处理后每次查询的通信与计算'], 104: ['O(N¹ᐟ³)', '经典双服务器方案的通信量'],
@@ -769,7 +987,7 @@ function spotlight(id) {
     $$('[data-point]').forEach(a => a.setAttribute('aria-pressed', +a.dataset.point === id));
     const direct = edges(r).filter(e => e[1] === id), metric = marks[id];
     const extra = metric ? '<div class="stat"><b>' + metric[0] + '</b><span>' + metric[1] + '</span></div>' : '';
-    const demo = currentLine === 0 && (id === 29 || id === 54);
+    const demo = r.id === 'simplepir' && (id === 29 || id === 54);
     const method = id === 29 ? '客户端先下载一份“提示”。查询时，服务器用矩阵乘向量，快速扫过整个数据库。' : id === 54 ? 'YPIR 把生成提示的工作留给服务器。首次查询省去了大文件下载，单次通信量却有所增加。' : '';
     const relation = direct.map(([from, to, kind, why]) => '<div class="delta"><small>' + kind + ' · ' + esc(pick(from).n) + '</small><p>' + esc(why) + '</p></div>').join('');
     $('.reader').style.setProperty('--lane', lineColors[node[6]]);
@@ -840,8 +1058,15 @@ window.addEventListener('resize', traces);
 // Keep URLs portable across offline copies, subdirectories and GitHub Pages.
 // Only stable public identifiers go into the fragment. Search text stays private.
 
+let resolvingLocation=false, paperOrigin='';
+const positionByPage=new Map();
 function remember() {
+    if(resolvingLocation)return;
     const parts = {
+        atlas:atlasMode==='timeline'?'home':atlasMode,
+        guide:'guide',
+        subject:'topic='+branch,
+        primer:'primer',
         lines: 'route=' + routes[currentLine].id,
         paths: 'read=' + routes.find(r => r.read === story).id,
         map: branch ? 'map=' + branch : 'map',
@@ -850,25 +1075,53 @@ function remember() {
     };
     const part = visible() && modal.classList.contains('drawer') && $('.dialogbody .quote', modal)
         ? 'paper=' + stack.at(-1) : parts[tab];
+    if (part === 'home' && !location.hash) return;
     if (!part || location.hash === '#' + part)
         return;
     try {
-        history.replaceState(null, '', '#' + part);
+        // Opening a paper takes one history entry. Following references reuses it.
+        const inPaper = location.hash.startsWith('#paper=');
+        if (part.startsWith('paper=') && !inPaper) {
+            paperOrigin = location.hash || '#home';
+            positionByPage.set(paperOrigin,root.scrollTop);
+        } else if (!part.startsWith('paper=')) paperOrigin='';
+        history[inPaper?'replaceState':'pushState'](paperOrigin?{origin:paperOrigin}:null,'','#'+part);
     }
     catch { }
 }
 
 function restore() {
+    resolvingLocation=true;
+    try {
+        // The original page is still in the DOM. Keep table filters, zoom and scroll.
+        if (paperOrigin && (location.hash || '#home')===paperOrigin) {
+            paperOrigin='';
+            if (visible()) close();
+            return;
+        }
+        paperOrigin='';
+        loadPage();
+        root.scrollTop=positionByPage.get(location.hash||'#home')||0;
+    } finally { resolvingLocation=false; }
+}
+
+function loadPage() {
     const [kind, v] = location.hash.slice(1).split('=');
     if (visible())
         close();
     const i = routes.findIndex(r => r.id === v);
+    if(kind==='topic' && G.includes(v)) return showTab('subject',v);
+    if(['guide','primer'].includes(kind)) return showTab(kind);
+    if(['progress','counts','home',''].includes(kind)){
+        atlasMode=kind==='progress'||kind==='counts'?kind:'timeline';
+        return showTab('atlas');
+    }
     if (kind === 'map')
         return showTab('map', G.includes(v) ? v : '');
     if (kind === 'index')
         return showTab('index');
-    if (kind === 'net' && by.has(+v)) {
-        focal = +v;
+    if (kind === 'net' && (!v||by.has(+v))) {
+        focal = +v||104;
         trail = [];
         return showTab('net');
     }
@@ -892,7 +1145,8 @@ function restore() {
         stack = [+v];
         return detail(+v);
     }
-    currentLine = i < 0 ? 0 : i;
+    if(kind!=='route'||i<0) return showTab('atlas');
+    currentLine = i;
     chosen = routes[currentLine].rows[0][0];
     showTab('lines');
 }
