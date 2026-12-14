@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="私有信息检索论文图谱。沿八条技术路线追踪 PIR 的方案演进，查阅论文、实验条件与原文。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='7' fill='%23222a37'/%3E%3Cpath fill='none' stroke='white' stroke-width='2' d='M6 18H26M6 18C19 18 13 7 27 7M6 18C19 18 13 29 27 29'/%3E%3Cg fill='white'%3E%3Ccircle cx='7' cy='18' r='3.6'/%3E%3Ccircle cx='27' cy='7' r='3.6'/%3E%3Ccircle cx='27' cy='29' r='3.6'/%3E%3C/g%3E%3Ccircle cx='27' cy='18' r='3.6' fill='%23ff966d'/%3E%3C/svg%3E">
+<title>PIR Atlas · 私有信息检索研究图谱</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+<button id="brand" data-tab="lines" aria-label="图谱首页"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true"><path stroke="#1c2634" stroke-width="2.4" d="M5 18h4C20 18 14 5 26 5M5 18h21M5 18h4C20 18 14 31 26 31"/><g fill="#1c2634"><circle cx="5" cy="18" r="4.5"/><circle cx="29" cy="5" r="4.5"/><circle cx="29" cy="31" r="4.5"/></g><circle cx="29" cy="18" r="4.5" fill="#c44d27"/></svg>
+<span>PIR <i>Atlas</i></span><small>私有信息检索</small></button>
+<nav aria-label="视图">
+<button data-tab="lines">技术脉络</button>
+<button data-tab="map">思维导图</button>
+<button data-tab="net">论文关系</button>
+<button data-tab="index">论文索引</button>
+</nav>
+<div class="tools">
+<button class="search" data-action="search" aria-label="搜索论文"><i data-i="search"></i><span>搜索论文、方案或概念</span><kbd>/</kbd></button>
+<button data-action="compare" class="cmp" aria-label="论文对比"><i data-i="compare"></i><span>对比</span><b id="ncomp">0</b></button>
+<button data-action="help" aria-label="收录说明与术语" title="收录说明与术语"><i data-i="help"></i></button></div>
+</header>
+<main id="main"><noscript>请启用 JavaScript 以浏览论文图谱，或查看<a href="CATALOG.md">文字版目录</a>。</noscript></main>
+<div id="tip" role="tooltip" hidden></div>
+<dialog id="modal"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="papers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

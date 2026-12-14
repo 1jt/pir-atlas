@@ -1,0 +1,9 @@
+*.pdf
+*.xmind
+*.zip
+*.log
+__pycache__/
+.DS_Store
+Thumbs.db
+.env
+.env.*
