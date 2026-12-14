@@ -562,39 +562,137 @@ function help() {
     ];
     dialog('drawer', topbar('阅读指南与收录说明') + '<div class="dialogbody guide">' + topics.map(([t, d]) => '<h4>' + t + '</h4><p>' + d + '</p>').join('') + '</div>');
 }
-let hoverTimer;
-
-function hideTip() { clearTimeout(hoverTimer); tip.hidden = true; }
-
-function preview(a) {
-    if (visible() || drag || !a.isConnected || !matchMedia('(hover:hover)').matches)
-        return;
-    let p = pick(a.dataset.paper);
-    tip.style.cssText = C(p.g);
-    tip.innerHTML = meta(p) + '<h3>' + esc(p.n) + '</h3><p>' + esc(p.how) + '</p><div class="eff">' + esc(p.cost) + '</div><small>点击查看来源与关联工作 ' + ic('arrow', 14) + '</small>';
-    tip.hidden = false;
-    let r = a.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, tx = r.left > innerWidth - r.right ? r.left - tw - 12 : r.right + 12, ty = r.top + (r.height - th) / 2;
-    if (r.width > innerWidth * .55) {
-        tx = r.left + r.width * .52;
-        ty = r.bottom + 4;
-        if (ty + th > innerHeight)
-            ty = r.top - th - 4;
-    }
-    tip.style.left = Math.max(10, Math.min(tx, innerWidth - tw - 10)) + 'px';
-    tip.style.top = Math.max(8, Math.min(ty, innerHeight - th - 8)) + 'px';
+let hoverTimer, pendingPaper, previewPaper, lastDistance;
+function cancelPreviewChange() {
+    clearTimeout(hoverTimer);
+    hoverTimer = pendingPaper = null;
 }
-document.addEventListener('pointerover', e => { let a = e.target.closest('[data-paper]'); if (!a || a.contains(e.relatedTarget) || e.pointerType === 'touch')
-    return; hideTip(); hoverTimer = setTimeout(() => preview(a), 155); });
-document.addEventListener('pointerout', e => { let a = e.target.closest('[data-paper]'); if (a && !a.contains(e.relatedTarget))
-    hideTip(); });
-document.addEventListener('focusin', e=>{
-    const b=e.target.closest('[data-paper]');
-    if(!b || !b.matches(':focus-visible'))return;
-    hideTip();hoverTimer=setTimeout(()=>{if(document.activeElement===b)preview(b)},230);
+function hideTip() {
+    cancelPreviewChange();
+    previewPaper?.removeAttribute('aria-controls');
+    previewPaper?.removeAttribute('aria-expanded');
+    previewPaper = lastDistance = null;
+    tip.hidden = true;
+    tip.replaceChildren();
+}
+function preview(a, pointerX) {
+    if (visible() || drag || !a.isConnected) return;
+    hideTip();
+    const p = pick(a.dataset.paper);
+    previewPaper = a;
+    a.setAttribute('aria-controls','tip');
+    a.setAttribute('aria-expanded','true');
+    tip.style.cssText = C(p.g);
+    tip.innerHTML = meta(p) + '<h3 id="previewTitle">' + esc(p.n) + '</h3><p>' + esc(p.how) +
+        '</p><div class="eff">' + esc(p.cost) + '</div><div class="previewActions">' + source(p) +
+        '<button data-center="' + p.id + '">关联工作 ' + ic('arrow',15) + '</button></div>';
+    tip.hidden = false;
+    tip.scrollTop = 0;
+    const r = a.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight;
+    const gap = 8, left = r.left, right = innerWidth-r.right;
+    let tx, ty;
+    if (Math.max(left,right) >= tw+gap+10) {
+        tx = left > right ? r.left-tw-gap : r.right+gap;
+        ty = r.top + (r.height-th)/2;
+    } else {
+        // Wide index rows have no room on either side. Keep the links near the pointer.
+        tx = (pointerX ?? (r.left+r.right)/2) - tw/2;
+        const above = r.top, below = innerHeight-r.bottom;
+        const down = below >= th+gap+8 || below >= above;
+        const room = Math.max(100, (down ? below : above)-gap-8);
+        if (th > room) tip.style.maxHeight = room+'px';
+        ty = down ? r.bottom+gap : r.top-tip.offsetHeight-gap;
+    }
+    tip.style.left = Math.max(10,Math.min(tx,innerWidth-tw-10))+'px';
+    tip.style.top = Math.max(8,Math.min(ty,innerHeight-tip.offsetHeight-8))+'px';
+}
+function queuePreview(a, delay, x) {
+    cancelPreviewChange();
+    pendingPaper = a;
+    hoverTimer = setTimeout(() => {
+        cancelPreviewChange();
+        if (a) preview(a,x);
+        else hideTip();
+    },delay);
+}
+function followPointer(e) {
+    if (e.pointerType === 'touch' || visible() || drag || !matchMedia('(any-hover:hover)').matches) return;
+    const a = e.target.closest('[data-paper]');
+    if (tip.contains(e.target) || (a && a === previewPaper) ||
+        (!tip.hidden && tip.contains(document.activeElement) && document.activeElement.matches(':focus-visible'))) {
+        cancelPreviewChange();
+        lastDistance = null;
+        return;
+    }
+    if (!previewPaper) {
+        if (a !== pendingPaper) {
+            if (a) queuePreview(a,155,e.clientX);
+            else cancelPreviewChange();
+        }
+        return;
+    }
+    // Keep the original card while crossing gaps or other papers on the way to its links.
+    const r = tip.getBoundingClientRect();
+    const origin = previewPaper.getBoundingClientRect();
+    const x = e.clientX, y = e.clientY;
+    const acrossX = (origin.right<=x && x<=r.left) || (r.right<=x && x<=origin.left);
+    const acrossY = (origin.bottom<=y && y<=r.top) || (r.bottom<=y && y<=origin.top);
+    // Pausing in the narrow gap must not start a timer or block clicks on nearby papers.
+    if ((acrossX && y>=Math.max(origin.top,r.top) && y<=Math.min(origin.bottom,r.bottom)) ||
+        (acrossY && x>=Math.max(origin.left,r.left) && x<=Math.min(origin.right,r.right))) {
+        cancelPreviewChange();
+        lastDistance = null;
+        return;
+    }
+    const distance = Math.hypot(Math.max(r.left-e.clientX,0,e.clientX-r.right),
+        Math.max(r.top-e.clientY,0,e.clientY-r.bottom));
+    const approaching = lastDistance === null || distance < lastDistance;
+    lastDistance = distance;
+    if (!hoverTimer || pendingPaper !== a || approaching)
+        queuePreview(a,approaching ? 400 : a ? 180 : 270,e.clientX);
+}
+document.addEventListener('pointerover',followPointer);
+document.addEventListener('pointermove',followPointer);
+document.addEventListener('pointerout',e=>{
+    if (!e.relatedTarget && !tip.contains(document.activeElement)) hideTip();
 });
-document.addEventListener('focusout',hideTip);
-document.addEventListener('scroll', hideTip, true);
-window.addEventListener('blur', hideTip);
+document.addEventListener('focusin', e=>{
+    if (tip.contains(e.target)) { cancelPreviewChange(); return; }
+    const a=e.target.closest('[data-paper]');
+    if (!a || a===previewPaper || !a.matches(':focus-visible')) return;
+    hideTip();
+    queuePreview(a,230);
+});
+document.addEventListener('focusout',e=>{
+    if (tip.contains(e.relatedTarget) || (previewPaper && e.relatedTarget===previewPaper) ||
+        (!e.relatedTarget && tip.matches(':hover'))) return;
+    if (tip.contains(e.target) || e.target.closest('[data-paper]')) hideTip();
+});
+document.addEventListener('keydown',e=>{
+    if (!previewPaper || tip.hidden) return;
+    const inside = tip.contains(e.target);
+    if (e.key==='Escape') {
+        e.stopImmediatePropagation();
+        if (inside) previewPaper.focus({preventScroll:true});
+        hideTip();
+        return;
+    }
+    if (e.key!=='Tab') return;
+    const first=$('a,button',tip);
+    if (e.target===previewPaper && !e.shiftKey) {
+        e.preventDefault();
+        first.focus();
+    } else if (inside && e.shiftKey && e.target===first) {
+        e.preventDefault();
+        previewPaper.focus({preventScroll:true});
+    } else if (inside && !e.shiftKey && e.target===$('[data-center]',tip)) {
+        // Resume the page's natural tab order after the last action.
+        previewPaper.focus({preventScroll:true});
+        hideTip();
+    }
+});
+document.addEventListener('scroll',e=>{ if (!tip.contains(e.target)) hideTip(); },true);
+window.addEventListener('blur',hideTip);
 
 function sync() {
     $('#ncomp').textContent = compare.length;

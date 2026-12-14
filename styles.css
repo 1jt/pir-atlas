@@ -515,12 +515,37 @@ svg.lines {
   background: var(--wash);
 }
 
-#tip small {
-  margin-top: 13px;
-  color: var(--c);
+#tip {
+  pointer-events: auto;
+  max-height: calc(100dvh - 16px);
+  max-width: calc(100vw - 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+#tip .previewActions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
   align-items: center;
-  gap: 6px;
+  margin-top: 14px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}
+#tip .sources { display: contents; }
+#tip .sources a, #tip .previewActions button {
+  color: var(--c);
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 550;
+  background: none;
+  border: 0;
+  gap: 5px;
+}
+#tip .previewActions button { margin-left: auto; }
+#tip .previewActions :is(a,button):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 #toast {
