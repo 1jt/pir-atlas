@@ -264,7 +264,7 @@ function network(id, back = false) {
                 (t === '对照' ? others : right).push([u, t, m]);
     const one = ([u, t, m]) => '<button class="relative" data-center="' + u.id + '" style="' + C(u.g) + '"><div><span class="rt rt' + t + '">' + t + '</span><strong>' + esc(u.n) + '</strong><time>' + u.y + (u.status ? ' · ' + (u.y > 2026 ? '预告' : u.v === 'ePrint' ? '预印本' : '海报') : '') + '</time></div><p>' + esc(m) + '</p></button>';
     const col = (list, desc) => '<section class="relcol">' + (list.slice().sort((a, b) => (a[1] === '改进' ? 0 : 1) - (b[1] === '改进' ? 0 : 1)).map(one).join('') || '<div class="absent">本图暂未收录' + desc + '。<br>可查看下方的同题对照或切换论文。</div>') + '</section>';
-    root.innerHTML = '<div class="page net"><div class="sectionhead"><div><div class="kicker">PAPER CONNECTIONS</div><h1>论文关系</h1></div><p>箭头从前作指向借鉴或改进它的论文。点击关联论文，可切换研究起点。</p></div><div class="chooser">' + (trail.length ? '<button class="outline" data-action="prior">' + ic('left') + '返回</button>' : '') + '<select aria-label="切换中心论文" id="focuspick">' + [...D].reverse().map(v => '<option value="' + v.id + '" ' + (v.id === id ? 'selected' : '') + '>' + v.y + ' · ' + esc(v.n) + '</option>').join('') + '</select>' + [104, 29, 46, 17, 53, 202].map((j, i) => '<button data-center="' + j + '" aria-pressed="' + (j === id) + '">' + ['CGKS', 'SimplePIR', 'Piano', '恒重码 PIR', 'VeriSimplePIR', 'LMW'][i] + '</button>').join('') + '</div><div class="netlabels"><span>相关前作 · ' + left.length + '</span><span>当前论文</span><span>后续工作 · ' + right.length + '</span></div><div class="graph"><svg class="netlines" aria-hidden="true"></svg>' + col(left, '直接前作') + '<section id="focuscard" style="' + C(p.g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><strong>' + esc(p.s) + '</strong><p>' + esc(p.how) + '</p><button data-open="' + id + '" class="primary">论文详情 ' + ic('arrow') + '</button></section>' + col(right, '直接后续工作') + '</div>' + (others.length ? '<h3 class="contrast">同题对照 · ' + others.length + ' <small>按问题配对，无继承含义</small></h3><div class="related">' + others.map(one).join('') + '</div>' : '') + '</div>';
+    root.innerHTML = '<div class="page net"><div class="sectionhead"><div><div class="kicker">PAPER CONNECTIONS</div><h1>论文关系</h1></div><p>箭头从前作指向借鉴或改进它的论文。点击关联论文，可切换研究起点。</p></div><div class="chooser">' + (trail.length ? '<button class="outline" data-action="prior">' + ic('left') + '返回</button>' : '') + '<select aria-label="切换中心论文" id="focuspick">' + [...D].reverse().map(v => '<option value="' + v.id + '" ' + (v.id === id ? 'selected' : '') + '>' + v.y + ' · ' + esc(v.n) + '</option>').join('') + '</select>' + [104, 29, 46, 17, 53, 202].map((j, i) => '<button data-center="' + j + '" aria-pressed="' + (j === id) + '">' + ['CGKS', 'SimplePIR', 'Piano', '恒重码 PIR', 'VeriSimplePIR', 'LMW'][i] + '</button>').join('') + '</div><div class="netlabels"><span>相关前作 · ' + left.length + '</span><span>当前论文</span><span>后续工作 · ' + right.length + '</span></div><div class="graph"><svg class="netlines" aria-hidden="true"></svg>' + col(left, '直接前作') + '<section id="focuscard" style="' + C(p.g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><strong>' + esc(p.s) + '</strong><p>' + esc(p.how) + '</p><button data-open="' + id + '" class="primary">论文详情 ' + ic('arrow') + '</button>' + paperFlows.button(id,'side') + '</section>' + col(right, '直接后续工作') + '</div>' + (others.length ? '<h3 class="contrast">同题对照 · ' + others.length + ' <small>按问题配对，无继承含义</small></h3><div class="related">' + others.map(one).join('') + '</div>' : '') + '</div>';
     $('#focuspick').onchange = e => network(+e.target.value);
     root.scrollTop = 0;
     drawEdges();
@@ -542,7 +542,7 @@ function detail(id) {
     let p = pick(id), g = p.g, incoming = p.links.map(([j, t, m]) => [pick(j), t, m]), outgoing = D.flatMap(u => u.links.filter(l => l[0] === id).map(l => [u, l[1], l[2]]));
     function rel(arr, t, pre) { if (!arr.length)
         return ''; return '<h4>' + t + ' · ' + arr.length + '</h4><div class="rels">' + arr.map(([o, k, m]) => '<button data-follow="' + o.id + '"><div><span class="' + (k === '改进' ? 'imp' : '') + '">' + (k === '对照' ? k : pre ? '本文' + k : k + '本文') + '</span><strong>' + esc(o.n) + '</strong><time>' + o.y + '</time>' + ic('next', 14) + '</div><p>' + esc(m) + '</p></button>').join('') + '</div>'; }
-    dialog('drawer', topbar('论文详情', stack.length > 1).replace('<div class="grow"></div>', '<div class="grow"></div><button data-center="' + p.id + '">' + ic('multi') + '关系图</button>') + '<div class="dialogbody" style="' + C(g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><div class="en">' + esc(p.title) + '</div>' + readingActions(p.id) + tagbox(p) + (p.status || p.adj ? '<div class="flag">' + esc(p.status || '相关应用或邻近问题') + '</div>' : '') + '<div class="quote">' + esc(p.s) + '</div><h4>方法</h4><p>' + esc(p.how) + '</p><h4>性能与限制</h4><p>' + esc(p.cost) + '</p>' + source(p) + ([29, 54].includes(id) ? '<details class="math"><summary>查多少次，SimplePIR 更省流量？</summary>' + traffic() + '</details>' : '') + (p.version ? '<p class="ver">' + esc(p.version) + '</p>' : '') + '<div class="division"></div>' + rel(incoming, '关联前作与对照', true) + rel(outgoing, '后续研究与对照', false) + '<button class="sectionlink" data-group="' + g + '">' + ic(g) + '浏览「' + group[g][0] + '」分支 ' + ic('arrow') + '</button></div><div class="dactions">' + linkBtn(p, true) + '<button class="primary" data-action="compare">查看对比 (' + compare.length + ') ' + ic('arrow') + '</button></div>');
+    dialog('drawer', topbar('论文详情', stack.length > 1).replace('<div class="grow"></div>', '<div class="grow"></div><button data-center="' + p.id + '">' + ic('multi') + '关系图</button>') + '<div class="dialogbody" style="' + C(g) + '">' + meta(p) + '<h2>' + esc(p.n) + '</h2><div class="en">' + esc(p.title) + '</div>' + readingActions(p.id) + paperFlows.button(p.id) + tagbox(p) + (p.status || p.adj ? '<div class="flag">' + esc(p.status || '相关应用或邻近问题') + '</div>' : '') + '<div class="quote">' + esc(p.s) + '</div><h4>方法</h4><p>' + esc(p.how) + '</p><h4>性能与限制</h4><p>' + esc(p.cost) + '</p>' + source(p) + ([29, 54].includes(id) ? '<details class="math"><summary>查多少次，SimplePIR 更省流量？</summary>' + traffic() + '</details>' : '') + (p.version ? '<p class="ver">' + esc(p.version) + '</p>' : '') + '<div class="division"></div>' + rel(incoming, '关联前作与对照', true) + rel(outgoing, '后续研究与对照', false) + '<button class="sectionlink" data-group="' + g + '">' + ic(g) + '浏览「' + group[g][0] + '」分支 ' + ic('arrow') + '</button></div><div class="dactions">' + linkBtn(p, true) + '<button class="primary" data-action="compare">查看对比 (' + compare.length + ') ' + ic('arrow') + '</button></div>');
     if ([29, 54].includes(id))
         drawCost();
 }
@@ -584,7 +584,7 @@ function preview(a, pointerX) {
     a.setAttribute('aria-expanded','true');
     tip.style.cssText = C(p.g);
     tip.innerHTML = meta(p) + '<h3 id="previewTitle">' + esc(p.n) + '</h3><p>' + esc(p.how) +
-        '</p><div class="eff">' + esc(p.cost) + '</div><div class="previewActions">' + source(p) +
+        '</p><div class="eff">' + esc(p.cost) + '</div><div class="previewActions">' + source(p) + paperFlows.button(p.id,'mini') +
         '<button data-center="' + p.id + '">关联工作 ' + ic('arrow',15) + '</button></div>';
     tip.hidden = false;
     tip.scrollTop = 0;
@@ -735,6 +735,7 @@ document.addEventListener('click', e => {
     if (!a)
         return;
     let d = a.dataset;
+    if (d.flow) return paperFlows.open(+d.flow,a);
     hideTip();
     if (d.center) {
         if (visible())
@@ -1089,7 +1090,7 @@ function spotlight(id) {
     const method = id === 29 ? '客户端先下载一份“提示”。查询时，服务器用矩阵乘向量，快速扫过整个数据库。' : id === 54 ? 'YPIR 把生成提示的工作留给服务器。首次查询省去了大文件下载，单次通信量却有所增加。' : '';
     const relation = direct.map(([from, to, kind, why]) => '<div class="delta"><small>' + kind + ' · ' + esc(pick(from).n) + '</small><p>' + esc(why) + '</p></div>').join('');
     $('.reader').style.setProperty('--lane', lineColors[node[6]]);
-    $('.reader').innerHTML = '<div class="rim"><span>' + label(p) + '</span>' + linkBtn(p) + '</div><h2>' + esc(p.n) + '</h2><div class="readtitle">' + esc(p.title) + '</div>' + (demo ? '<div class="readbody"><p>' + method + '</p></div>' + traffic() : extra + '<div class="readbody"><p>' + esc(p.how) + '</p><p>' + esc(p.cost) + '</p></div>' + relation) + '<div class="rfoot"><button data-open="' + id + '">论文详情 ' + ic('arrow', 16) + '</button><button data-center="' + id + '">' + ic('multi', 16) + '关联论文</button></div>';
+    $('.reader').innerHTML = '<div class="rim"><span>' + label(p) + '</span>' + linkBtn(p) + '</div><h2>' + esc(p.n) + '</h2><div class="readtitle">' + esc(p.title) + '</div>' + paperFlows.button(p.id,'side') + (demo ? '<div class="readbody"><p>' + method + '</p></div>' + traffic() : extra + '<div class="readbody"><p>' + esc(p.how) + '</p><p>' + esc(p.cost) + '</p></div>' + relation) + '<div class="rfoot"><button data-open="' + id + '">论文详情 ' + ic('arrow', 16) + '</button><button data-center="' + id + '">' + ic('multi', 16) + '关联论文</button></div>';
     if (demo)
         drawCost();
     $('.reader').scrollTop = 0;
@@ -1159,7 +1160,7 @@ window.addEventListener('resize', traces);
 let resolvingLocation=false, paperOrigin='';
 const positionByPage=new Map();
 function remember() {
-    if(resolvingLocation)return;
+    if(resolvingLocation || paperFlows.active())return;
     const parts = {
         atlas:atlasMode==='timeline'?'home':atlasMode,
         guide:'guide',
@@ -1189,6 +1190,7 @@ function remember() {
 }
 
 function restore() {
+    if (paperFlows.route()) return;
     resolvingLocation=true;
     try {
         // The original page is still in the DOM. Keep table filters, zoom and scroll.
