@@ -1,52 +1,47 @@
-// Run with node test-primer.cjs. Arithmetic tests only, no browser or packages.
+// Run "node test-primer.cjs". Checks the teaching model, not cryptographic security.
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
 const fs = require('node:fs');
+const vm = require('node:vm');
 const path = require('node:path');
-const context = vm.createContext({
-  crypto: require('node:crypto').webcrypto,
-  document: { addEventListener() {} }
-});
 const code = fs.readFileSync(path.join(__dirname, 'primer.js'), 'utf8');
-const { seatDB, labPower, sealedSelection, matrixSelection, blockSelection,
-        keywordSelection } = vm.runInContext(code + '\n({ seatDB, labPower, sealedSelection, matrixSelection, blockSelection, keywordSelection })', context);
-
-let count=0;
-for (let pos=0;pos<16;pos++) {
-  const value=seatDB.flat()[pos];
-  for (let trial=0;trial<100;trial++) {
-    const p=sealedSelection(pos);
-    assert.equal(p.plain,value);
-    // Check all 16 ciphertexts independently, including the entries with value zero.
-    p.query.forEach((c,i)=>{
-      const decrypted=(labPower(BigInt(c),30n,5929n)-1n)/77n*18n%77n;
-      assert.equal(Number(decrypted),Number(pos===i));
-    });
-    const b=blockSelection(pos);
-    assert.equal(b.plain,value);
-    assert(b.group.includes(pos));
-    b.query.forEach((id,r)=>{
-      assert.equal(Math.floor(id/4),r);
-      assert.equal(id,r===Math.floor(pos/4)?b.replace:b.group[r]);
-    });
-    count+=2;
+const {data,dual,homomorphic,blocks} = vm.runInNewContext(code+'\npirDemo', {
+  document:{addEventListener(){}}
+});
+const permutations = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+let total=0;
+for(let i=0;i<data.length;i++){
+  const masksA=new Set(), masksB=new Set();
+  for(let mask=0;mask<512;mask++){
+    const {a,b,value}=dual(i,mask);
+    assert.equal(value,data[i]);
+    assert.equal(a.findIndex((v,j)=>v!==b[j]),i);
+    assert.equal(a.filter((v,j)=>v!==b[j]).length,1);
+    masksA.add(a.join(''));masksB.add(b.join(''));
+    total++;
   }
-  // All four-coordinate noise vectors, including negative residues near q.
-  for(let v=0;v<81;v++){
-    const e=Array.from({length:4},(_,i)=>Math.floor(v/3**i)%3-1);
-    for (const s of [[0,0],[4095,4095],undefined]){
-      const m=matrixSelection(pos,s,e);
-      assert.equal(m.plain,value);
-      m.column.forEach((n,r)=>assert.equal(n,seatDB[r][pos%4]));
-      count++;
+  assert.equal(masksA.size,512);assert.equal(masksB.size,512);
+  const inner=homomorphic(i);
+  assert.equal(inner.value,data[i]);
+  assert.equal(inner.products.filter(Boolean).length,1);
+  assert.equal(inner.weights.indexOf(1),i);
+  total++;
+
+  // All 6³ permutations, all 3³ choices of replacement entries, including
+  // a replacement equal to the requested entry. Count visible triples per target.
+  const seen=new Map();
+  for(const p of permutations)for(const q of permutations)for(const r of permutations){
+    const groups=p.map((v,k)=>[v,3+q[k],6+r[k]]);
+    for(let a=0;a<3;a++)for(let b=3;b<6;b++)for(let c=6;c<9;c++){
+      const {read,group,value}=blocks(i,{groups,spares:[a,b,c]});
+      assert.equal(value,data[i]);
+      assert(group.includes(i));
+      read.forEach((id,j)=>assert.equal(Math.floor(id/3),j));
+      const key=read.join('');
+      seen.set(key,(seen.get(key)||0)+1);
+      total++;
     }
   }
+  assert.equal(seen.size,27);
+  for(const count of seen.values())assert.equal(count,216);
 }
-for(let k=0;k<=4;k++){
-  const match=keywordSelection(k);
-  assert.equal(match.hit,k===4?0:1);
-  match.reply.forEach((v,i)=>assert.equal(v,k===4?0:seatDB[i][k]));
-  if(k===4)assert.equal(match.plain,null);
-  count++;
-}
-console.log(count+' single-server example queries passed.');
+console.log(total+' example queries passed.');

@@ -8,18 +8,13 @@
 
 ## 从哪里读起
 
-[演示一次查询](https://1jt.github.io/pir-atlas/#primer)有五个例子。双服务器演示取自 [Chor 等人的基础协议](https://www.cs.umd.edu/~gasarch/TOPICS/pir/first.pdf#page=8)。选定一个比特，切到服务器 A 或 B，看看只拿到一份请求的一方能看到什么。
+[演示一次查询](https://1jt.github.io/pir-atlas/#primer)里有三张图，共用一排 9 个数。点一下想查的数，再切换到服务器视角，看看哪些信息没有随请求发出去。
 
-四个单服务器例子共用一张虚构的图书馆余座表。选中南馆三层，依次看请求、服务器计算和还原结果。切换方案时会保留选中的位置。右上角的“方案对照”列出各例的在线开销。
+- [双服务器](https://1jt.github.io/pir-atlas/#primer)给两台互不串通的服务器各一份随机位置清单。两份清单只差目标位置。图中数据均为正数，用两个和的绝对差还原。位置选择沿用[双副本查询的思路](https://www.cs.umd.edu/~gasarch/TOPICS/pir/first.pdf#page=8)。
+- [同态查询](https://1jt.github.io/pir-atlas/#primer=homomorphic)让目标乘 1，其余乘 0。图中展开的是[同态内积](https://65610.csail.mit.edu/2025/lec/l06-pir.pdf#page=5)的明文含义。锁表示密文，页面没有执行实际加密。
+- [分块读取](https://1jt.github.io/pir-atlas/#primer=blocks)把数据分成三块。客户端在预处理时存下若干组数的和，每组在每块各取一个数。查找时用同一块中预存的随机项替换目标，服务器只需读三个位置。图中只画[一次查询](https://www.cs.cmu.edu/~csd-phd-blog/2024/piano-private-information-retrieval/)，不涉及多轮查询的提示刷新。
 
-| 单服务器演示 | 可以试什么 | 构造依据 |
-| --- | --- | --- |
-| [密文选取](https://1jt.github.io/pir-atlas/#primer=paillier) | 对同一个位置重新加密，观察 16 个密文与最终余座数 | [Paillier §8](https://www.cs.tau.ac.il/~fiat/crypt07/papers/Pai99pai.pdf#page=13) 的加法同态性质。这里的逐格选择只用于教学 |
-| [矩阵提示](https://1jt.github.io/pir-atlas/#primer=simplepir) | 追踪列标记，核对客户端如何抵消随机项并舍入 | [SimplePIR §4，图 2、3](https://www.usenix.org/system/files/usenixsecurity23-henzinger.pdf#page=7) |
-| [分块读取](https://1jt.github.io/pir-atlas/#primer=piano) | 比较提示和在线读取的四个位置，找出哪格被替换了 | [Piano 作者的单次查询示例](https://www.cs.cmu.edu/~csd-phd-blog/2024/piano-private-information-retrieval/) |
-| [关键词匹配](https://1jt.github.io/pir-atlas/#primer=keyword) | 查南馆，再查没有收录的新馆，区分满座与未命中 | [Constant-weight PIR §3.1，式 (5)](https://www.usenix.org/system/files/sec22-mahdavi.pdf#page=7) |
-
-所有演示都在浏览器里计算。Paillier 和 SimplePIR 使用小参数，不能保护真实查询。Piano 每次重新准备示例提示，省略了跨查询的刷新协议。关键词例子只计算明文匹配电路，省略同态加密和打包。
+三张图用固定样例开场。换位置或重新抽取会在浏览器内计算，所有数据仅供讲解。文献的具体协议、实验条件与局限见相应论文条目。
 
 [研究年表](https://1jt.github.io/pir-atlas/)里选出 45 篇代表工作。首页每条细线代表一条文献，颜色表示研究方向。年表横线只表示同一问题的时间顺序。想看进展和代价，打开[七个方向的研究进展](https://1jt.github.io/pir-atlas/#progress)，可并排阅读各方向的三篇代表论文。
 
@@ -86,4 +81,4 @@ python catalog.py
 
 第一条检查必填字段、重复题录、年表与研究进展中的论文编号、关联编号、网址格式和私有路径。第二条更新本文链接的文字目录。检查不会逐一访问外部网页。欢迎补充遗漏或纠错，请附论文原文、会议页或对应表格页码。
 
-修改演示计算后，可以运行 `node test-primer.cjs` 检查单服务器例子的还原结果。测试只用 Node.js 内置模块。
+修改演示计算后，可以运行 `node test-primer.cjs` 检查三种基本方式的还原结果。测试只用 Node.js 内置模块。
