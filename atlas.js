@@ -281,63 +281,7 @@ function guidePage(){
     }).join('')}</div>${atlasFoot()}</div>`;
 }
 
-// Textbook two-server XOR protocol. Each fresh request uses a new random mask.
-const database=[1,0,1,1,0,0,1,0];
-let wanted=3, maskBits=[], perspective='both';
-function sampleMask(){
-  maskBits=Array.from(crypto.getRandomValues(new Uint8Array(database.length)),x=>x&1);
-}
-function primerPage(){
-  sampleMask();perspective='both';
-  root.innerHTML=`<div class="volume">
-    <div class="jump">${backToAtlas()}<span> / </span> 双服务器查询</div>
-    <section class="lesson">
-     <div class="question">
-      <div class="running">双服务器 PIR</div>
-      <h1>只取一位，<br>怎样藏住位置？</h1>
-      <p>两台互不串通的服务器各存一份相同的数据库，里面有 8 个比特。选一个位置，看看它们各自收到什么。</p>
-      <div class="condition"><h3>为什么能保密</h3>
-      <p>每台服务器单独收到的都是随机序列，每种序列出现的概率相同。如果它们交换请求，找出唯一不同的位置，就能知道你查了哪一位。</p></div>
-      <button class="sourceText" data-paper="104">读原始论文 · CGKS 1995 ${arrowUp}</button>
-     </div>
-     <div class="mechanism">
-      <div class="chooseBit"><h2>选择目标位置</h2><button data-random="1">重新随机 ${ic('sort',15)}</button></div>
-      <div class="bits selectBit">${database.map((b,i)=>`<button data-bit="${i}" aria-label="第 ${i+1} 位，值为 ${b}"><small>${i+1}</small><b>${b}</b></button>`).join('')}</div>
-      <div class="observing" role="group" aria-label="切换观察视角"><button data-view="both">客户端</button><button data-view="a">服务器 A</button><button data-view="b">服务器 B</button></div>
-      <div id="requests" aria-live="polite"></div>
-     </div>
-    </section>
-    <div class="goFurther">
-      <p>这里用最简单的异或方案演示隐私原理。数据库有 N 位，每台服务器就要收到 N 位请求。CGKS 论文另给出一种双服务器方案，把总通信量降到 O(N¹ᐟ³)。</p>
-      <button class="inkBtn" data-topic="multi">多服务器的后续研究 ${ic('arrow',15)}</button>
-      <button data-topic="scan">如果只有一台服务器呢？ ${arrowUp}</button>
-    </div>${atlasFoot()}</div>`;
-  renderMask();
-}
-function renderMask(){
-  const a=maskBits,b=a.map((bit,i)=>bit^Number(i===wanted));
-  const xor=bits=>bits.reduce((acc,v,i)=>acc^(v&database[i]),0);
-  const both=perspective==='both';
-  const request=perspective==='a'?a:b;
-  const selected=database.filter((_,i)=>request[i]);
-  $('.chooseBit h2').textContent=both?'选择目标位置':'服务器 '+perspective.toUpperCase()+' 读取的数据';
-  $$('.selectBit button').forEach((btn,i)=>{
-    btn.disabled=!both;
-    if(both)btn.setAttribute('aria-pressed',i===wanted);
-    else btn.removeAttribute('aria-pressed');
-    btn.classList.toggle('readByServer',!both&&!!request[i]);
-    btn.setAttribute('aria-label','第 '+(i+1)+' 位，值为 '+database[i]+(both?'':request[i]?'，已读取':'，未读取'));
-  });
-  $$('.observing button').forEach(btn=>btn.setAttribute('aria-pressed',perspective===btn.dataset.view));
-  const row=(v,who)=>`<div class="maskRow"><div>发给 ${who} 的请求</div><div class="bits">${v.map((x,i)=>`<b class="${both&&i===wanted?'flip':''} ${x?'on':''}">${x}</b>`).join('')}</div><span>回复 <b>${xor(v)}</b></span></div>`;
-  $('#requests').innerHTML=`<p>${both?'先随机生成 A 的请求，只翻转目标位置的一个比特，得到 B 的请求。':'这里只显示这台服务器收到的请求。它把标为 1 的位置对应的数据逐个异或，返回一个比特。'}</p>
-   ${perspective!=='b'?row(a,'A'):''}${perspective!=='a'?row(b,'B'):''}
-   ${both?`<div class="resultBit"><strong>${xor(a)} ⊕ ${xor(b)} = ${xor(a)^xor(b)}</strong><span>第 ${wanted+1} 位的值</span></div>
-   <p>每台服务器只选取请求标为 1 的数据。异或（⊕）时，相同得 0，不同得 1。合并两份回复后，重复项抵消，只剩第 ${wanted+1} 位。</p>`:
-   `<div class="oneView"><span>${selected.length>1?'将高亮的 '+selected.length+' 个值异或':selected.length?'只读一位，直接返回它的值':'没有选中任何数据，按约定返回 0'}</span>
-      ${selected.length>1?'<strong>'+selected.join(' ⊕ ')+' = '+xor(request)+'</strong>':''}
-      <p>仅凭这份请求，8 个位置都有可能是目标。切回“客户端”，看两份请求在哪一位不同。</p></div>`}`;
-}
+// Atlas filters and topic shortcuts.
 document.addEventListener('click',event=>{
   const el=event.target.closest('button');
   if(!el)return;
@@ -355,11 +299,6 @@ document.addEventListener('click',event=>{
     compare=d.compareSet.split(',').map(Number);
     sync();comparison()
   }
-  if(d.bit!==undefined||d.random){
-    if(d.bit!==undefined)wanted=+d.bit;
-    sampleMask();renderMask()
-  }
-  if(d.view){perspective=d.view;renderMask()}
 });
 
 

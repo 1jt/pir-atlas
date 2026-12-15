@@ -146,7 +146,7 @@ function showTab(t, b = '') {
     if(t==='atlas') atlasHome();
     if(t==='subject') subjectPage(b);
     if(t==='guide') guidePage();
-    if(t==='primer') primerPage();
+    if(t==='primer') primerPage(b);
     if(t==='lines') lineage();
     if(t==='map') b ? submap() : overview();
     if(t==='paths') paths();
@@ -550,7 +550,7 @@ function detail(id) {
 function help() {
     let n = D.filter(p => p.main).length, a = D.filter(p => p.y < 2018).length, topics = [
         ['PIR 保护什么？', '客户端从数据库取走目标记录，服务器难以判断查的是哪条。它本身不保证答案正确、客户端只能看到一条，或所有访问元数据都被隐藏。'],
-        ['从哪里开始读？', '第一次接触 PIR，可以在首页演示一次查询。按时间找论文用研究年表，想知道某个方向进展到哪一步，点研究方向。技术路线里的箭头表示不同方案之间的关系。'],
+        ['从哪里开始读？', '首页的“演示一次查询”有一个双服务器例子和四个单服务器例子。选一条记录，切换视角看服务器收到什么。按时间找论文用研究年表，想知道某个方向进展到哪一步，点研究方向。技术路线里的箭头表示不同方案之间的关系。'],
         ['如何理解研究联系？', '“改进”表示直接扩展某个方案、证明或结果，可能只改进一项指标。“借鉴”表示复用技术或模型。“对照”由编者按问题配对，不表示引用或先后继承。同年工作不推断优先权。'],
         ['如何比较性能？', 'N 通常是记录数，按位定义时指比特数。吞吐是单位时间处理的数据库大小，码率常指有用数据与下载量的比值。成本需区分离线和在线、单次和摊销、单核和整机。倍数沿用各文实验或理论模型。'],
         ['提示、预处理和有状态', '提示（hint）是在目标确定前算好的辅助数据。它可能一直复用，也可能用后就要补。免下载提示仍可能有服务器端预处理。有状态意味着跨次查询保留信息。'],
@@ -1164,7 +1164,7 @@ function remember() {
         atlas:atlasMode==='timeline'?'home':atlasMode,
         guide:'guide',
         subject:'topic='+branch,
-        primer:'primer',
+        primer:lessonHash(),
         lines: 'route=' + routes[currentLine].id,
         paths: 'read=' + routes.find(r => r.read === story).id,
         map: branch ? 'map=' + branch : 'map',
@@ -1209,7 +1209,8 @@ function loadPage() {
         close();
     const i = routes.findIndex(r => r.id === v);
     if(kind==='topic' && G.includes(v)) return showTab('subject',v);
-    if(['guide','primer'].includes(kind)) return showTab(kind);
+    if(kind==='primer') return showTab('primer',v);
+    if(kind==='guide') return showTab('guide');
     if(['progress','counts','home',''].includes(kind)){
         atlasMode=kind==='progress'||kind==='counts'?kind:'timeline';
         return showTab('atlas');

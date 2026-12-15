@@ -1,0 +1,306 @@
+/* Query plates. Inherit the atlas margins, text faces and paper color. */
+.primer .lab{--faint:#eaece6;--wire:#bdc7bf;--inkLight:color-mix(in srgb,var(--inkLab) 9%,var(--paper))}
+.labhead{padding:20px 0 17px}
+.labhead .compareLab{margin-left:auto;color:var(--pine);gap:8px}
+.compareLab:is(:hover,[aria-expanded=true]){text-decoration:underline;text-underline-offset:5px}
+.labNav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-block:1px solid var(--wire)}
+.labNav button{gap:clamp(13px,1.35vw,29px);position:relative;padding:15px 0 15px 12%;justify-content:flex-start;color:#495c52}
+.labNav button:first-child{padding-left:0}
+.labNav button+button:before{position:absolute;content:"";width:1px;height:48%;background:var(--line);left:0}
+.labNav button[aria-pressed=true]:after{position:absolute;content:"";height:2px;background:var(--inkLab);bottom:-1px;left:0;right:0}
+.labNav svg{width:clamp(25px,2.3vw,42px);color:var(--inkLab)}
+.labNav strong,.labNav small{display:block}
+.labNav b{display:none}
+.labNav strong{font-size:16px;font-weight:550;letter-spacing:.015em}
+.labNav small{color:#627068;font:italic 15px/1.35 Georgia,"Times New Roman",serif;margin-top:2px}
+.labNav button:is(:hover,[aria-pressed=true]) :is(strong,b,small){color:var(--inkLab)}
+.labNav button:is(:hover,[aria-pressed=true]) :is(strong,b){font-weight:700}
+.lab .labSheet{grid-template-columns:minmax(0,39%) minmax(0,1fr);column-gap:8%;padding:clamp(32px,3.2vw,64px) 0 clamp(39px,3.5vw,65px)}
+.labSheet .question .running{color:var(--inkLab);font-size:12px;letter-spacing:.085em}
+.labSheet .question h1{font-size:clamp(31px,2.75vw,47px);letter-spacing:-.028em;margin:13px 0 15px}
+.labSheet .question>p{font-size:clamp(15px,1.12vw,19px);line-height:1.85;text-wrap:pretty}
+.mechanism{min-width:0}
+.lessonNotes{display:grid;grid-template-columns:32fr 50fr auto;gap:5%;align-items:center;border-top:1px solid var(--wire);padding:22px 0 4px;color:#586b60;font-size:13px;line-height:1.85}
+.lessonNotes div>span{display:block;color:#5a6e62;font-size:12px;margin-bottom:3px}
+.lessonNotes :is(a,button){text-align:left;color:var(--inkLab)}
+.labNext{white-space:nowrap;font-size:14px}
+.lessonNotes :is(a,button):hover,.labControls button:hover,.working summary:hover{text-decoration:underline;text-underline-offset:5px}
+.lab .folio{margin-top:27px}
+#labOverview{padding:20px 0 28px;border-bottom:1px solid var(--wire)}
+#labOverview p{font-size:13px;color:var(--muted);margin-bottom:14px}
+#labOverview table{width:100%;border-collapse:collapse;font-size:14px}
+#labOverview :is(td,th){padding:10px 8px;text-align:left;border-block:1px solid var(--line);vertical-align:middle}
+#labOverview th{font-weight:600}
+#labOverview thead{background:var(--faint)}
+#labOverview th button{color:var(--pine);gap:4px}
+#labOverview tbody tr:hover {background:#ffffff79}
+/* The four single-server methods share an editable library floor plan. */
+.shelfDB{margin-top:30px}
+.dbTitle,.labCaption,.labControls{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.dbTitle{border-bottom:1px solid var(--wire);font-size:15px;padding-bottom:9px;font-weight:600}
+.dbTitle small,.labCaption span,.labControls>span{font-size:12px;color:var(--muted);font-weight:400}
+.dbCells{display:grid;grid-template-columns:52px repeat(4,minmax(0,1fr));align-items:center;gap:5px;margin:7px 0 12px}
+.dbCells>span{font-size:13px;color:#53645b;text-align:center;line-height:30px}
+.dbCells>span:nth-child(5n+1){text-align:left}
+.dbCells button{color:var(--ink);font:500 18px/1 var(--mono);padding:0;height:clamp(38px,4.8vh,54px);border:1px solid #d8ded7;background:#ffffff75;border-radius:3px;transition:background .16s}
+.dbCells button:disabled,.keyMenu button:disabled{cursor:default;opacity:1}
+.dbCells :is(.readSeat,.colSeat){color:var(--inkLab);background:var(--inkLight);border-color:transparent}
+.dbCells .swapSeat{color:#a74522;background:#f9ede3;border-color:#d3926a}
+.dbCells [aria-pressed=true],.keyMenu [aria-pressed=true],.blockRow .selected,.cipherGrid .selected{background:var(--inkLab);color:white;border-color:var(--inkLab)}
+.dbCells button:enabled:is(:hover,:focus-visible){border-color:var(--inkLab);box-shadow:0 0 0 1px var(--inkLab)}
+.dbLegend{font-size:13px;line-height:1.75;color:#58665e;display:flex;flex-wrap:wrap;gap:6px 20px}
+.dbLegend span{display:inline-flex;align-items:center;gap:6px}
+.dbLegend span:before{content:'';width:9px;height:9px;background:var(--inkLab);border-radius:1px}
+.dbLegend .touched:before{background:var(--inkLight);outline:1px solid #bdc9bd}
+.dbLegend .spare:before{background:#f9ede3;outline:1px solid #d3926a}
+.keyMenu{display:grid;grid-template-columns:repeat(5,1fr);margin:12px 0 6px;gap:5px}
+.keyMenu button{padding:6px 0;border:1px solid var(--wire);font-size:13px;border-radius:3px}
+.keyMenu button:enabled:hover{border-color:var(--inkLab)}
+.labControls{border-bottom:1px solid var(--wire)}
+.labControls .observing{margin:0;border-bottom:0;gap:26px}
+.labControls .observing button{min-height:35px;padding-bottom:12px;font-size:15px;margin-bottom:-1px}
+.labControls button:is([aria-pressed=true],[data-again]){color:var(--inkLab)}
+.labControls .observing button[aria-pressed=true]{border-color:var(--inkLab)}
+.labControls>button,.labControls>span{padding-bottom:12px}
+.labCaption{margin:23px 0 15px}
+.labCaption h2,.labSheet .chooseBit h2{font:600 22px/1.35 var(--book)}
+.labExplain,.lab .oneView,.lab #requests p,.pairSketch p{font-size:14px;line-height:1.8;color:#44574c;text-wrap:pretty}
+.labExplain{margin:17px 0}
+.labVec{display:grid;grid-template-columns:19% repeat(4,minmax(0,1fr));align-items:center;border-top:1px solid var(--line);gap:4px}
+.labVec span,.serverFormula span{font-size:13px;color:#546358}
+.labVec b{font:500 17px/2.9 var(--mono);text-align:center}
+.labVec .selected{background:var(--inkLight);color:var(--inkLab)}
+.labVec.decoded{border-bottom:1px solid var(--line)}
+.labVec.decoded .selected{background:var(--inkLab);color:white}
+.serverFormula{display:grid;grid-template-columns:15fr 74fr 11fr;gap:8px;padding-block:11px;align-items:center;border-top:1px solid var(--line)}
+.serverFormula b,.serverFormula strong{font:15px/1.4 var(--mono)}
+.serverFormula strong{color:var(--inkLab);text-align:right}
+.readout,.lab .resultBit{display:flex;align-items:baseline;gap:8px;background:var(--inkLight);border-block:1px solid color-mix(in srgb,var(--inkLab) 19%,var(--paper));padding:13px 18px;margin:18px 0 0}
+.readout span{margin-right:auto;color:var(--inkLab);font-weight:550}
+.readout strong,.lab .resultBit strong{color:var(--inkLab);font:600 29px/1.32 var(--book);letter-spacing:.018em}
+.readout small{color:var(--inkLab);font-size:14px}
+.working{margin:16px 0 0}
+.working summary{display:flex;align-items:center;gap:9px;list-style:none;width:fit-content;color:var(--inkLab);font-size:13px;cursor:pointer;padding:4px 0}
+.working summary::-webkit-details-marker{display:none}
+.working summary:before{content:'+';font:18px/1 var(--mono)}
+.working[open] summary:before{content:'−'}
+.calculation{margin-top:12px;border-bottom:1px solid var(--line)}
+.calculation>div{display:grid;grid-template-columns:95px 1fr;gap:10px;align-items:baseline;padding:11px 0;border-top:1px solid var(--line);font-size:13px;line-height:1.8;color:#3c5044}
+.calculation b{font-weight:500;color:var(--inkLab)}
+.calculation span{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+/* Method-specific notation */
+.cipherGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.cipherGrid span{font:16px/2.1 var(--mono);color:#31564f;text-align:center;background:var(--inkLight);border:1px solid transparent;border-radius:2px}
+.converge{width:100%;height:38px;display:block;stroke:var(--inkLab);stroke-opacity:.45;fill:none;stroke-width:.7}
+.packet{text-align:center;width:fit-content;margin:0 auto;padding:5px 18px;border-top:1px solid var(--inkLab);font-size:13px;color:#536158}
+.packet b{font:600 20px/1.4 var(--mono);color:var(--inkLab);margin-left:9px}
+.blockRow{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.blockRow>div{padding:9px 0 7px;background:var(--inkLight);font-size:13px;color:#574833;text-align:center;border:1px solid transparent;border-radius:2px}
+.blockRow b{display:block;font:19px/1.6 var(--mono)}
+.blockRow .changed{background:#f9ede3;color:#964019;border-color:#d3926a}
+.xorLab{font:20px/1.5 var(--mono);color:var(--inkLab)}
+.gateTable{margin:6px 0 15px}
+.gateTable>div{display:grid;grid-template-columns:20% 28% 32% auto;border-top:1px solid var(--line);padding:9px 12px;align-items:center}
+.gateTable .hit{background:var(--inkLight);color:var(--inkLab)}
+.gateTable b{font:17px/1.33 Georgia,var(--book)}
+.gateTable em{text-align:right;font:15px var(--mono);color:var(--inkLab)}
+.gateDots{display:flex;align-items:center;gap:8px}
+.gateDots i{width:10px;height:10px;border:1px solid var(--inkLab);border-radius:50%}
+.gateDots i.k1{background:var(--inkLab)}
+.replicas .dbTitle{margin-top:25px}
+.pairSketch{margin:28px 0 0;border-block:1px solid var(--line);padding:12px 0 17px}
+.pairSketch svg{display:block;width:100%;max-height:148px;margin:0 0 7px}
+.labSheet .chooseBit{padding-bottom:12px}
+.labSheet .chooseBit button,.replicas .observing [aria-pressed=true]{color:var(--inkLab)}
+.replicas .observing [aria-pressed=true]{border-color:var(--inkLab)}
+.lab .selectBit [aria-pressed=true] b{background:var(--inkLab);border-color:var(--inkLab)}
+.replicas .resultBit{margin-bottom:14px}
+.lab .resultBit strong{font-size:23px}
+.lab .observing{gap:24px}
+
+@media (min-width:996px) and (max-height:920px){
+  .lab .labSheet{padding-block:34px 33px}
+  .labNav button{padding-block:12px}
+  .labhead{padding-block:16px}
+  .labCaption{margin-block:20px 12px}
+  .shelfDB{margin-top:23px}
+  .labSheet .question h1{margin-block:10px 11px}
+  .lessonNotes{padding-top:17px}
+}
+@media (min-width:996px) and (max-height:790px){
+  .lab .labSheet{padding-block:25px 26px}
+  .labNav button{padding-block:10px}
+  .labhead{padding-block:11px}
+  .labNav small{font-size:14px;margin:0}
+  .lab .labSheet .question h1{font-size:31px;margin-block:8px}
+  .lab .labSheet .question>p{font-size:15px}
+  .shelfDB{margin-top:18px}
+  .dbCells button{height:35px}
+  .labCaption{margin-block:16px 10px}
+  .labCaption h2{font-size:20px}
+  .labVec b{line-height:2.55}
+  .readout,.lab .resultBit{padding:8px 14px;margin-block:12px}
+  .working{margin:10px 0 0}
+  .cipherGrid span{line-height:1.75}
+  .converge{height:29px}
+  .packet{padding-block:2px}
+  .labExplain{margin-block:12px}
+  .lessonNotes{padding-top:16px}
+}
+@media(max-width:1160px) {
+  .labNav button{padding-left:9%;gap:11px}
+  .labNav small{font-size:14px}
+  .lab .labSheet{column-gap:6%;grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+  .dbLegend{gap:5px 14px}
+  .serverFormula b{font-size:13px}
+}
+@media (max-width:995px){
+  .labNav button{padding:13px 2px;gap:8px;justify-content:center}
+  .labNav svg{width:22px}
+  .labNav strong{font-size:14px}
+  .labNav small{font-size:13px}
+  .lab .labSheet{grid-template-columns:minmax(0,1fr);padding:25px 0 30px;row-gap:29px}
+  .labSheet .question h1{margin:8px 0 9px;font-size:31px}
+  .labSheet .question>p{max-width:100%}
+  .labhead{padding-block:17px}
+  .lab .question{display:grid;grid-template-columns:43% minmax(0,1fr);gap:0 6%;align-content:start;align-items:start;grid-template-rows:auto auto 1fr}
+  .lab .question :is(.running,h1,p){grid-column:1}
+  .lab .question :is(.shelfDB,.pairSketch){grid-row:1/4;grid-column:2;margin:0}
+  .lab .pairSketch svg{max-height:100px}
+  .lab .mechanism{border-top:1px solid var(--wire);padding-top:20px}
+  .dbCells button{height:34px}
+  .lab .dbLegend{font-size:12px}
+  .lessonNotes{grid-template-columns:1fr auto;gap:14px}
+  .lessonNotes p{grid-column:1/-1;grid-row:1}
+  .dbCells{grid-template-columns:38px repeat(4,minmax(0,1fr))}
+  .labCaption h2{font-size:20px}
+}
+@media(max-width:865px){
+  .labNav button svg{display:none}
+  .labCaption{margin:15px 0 11px}
+}
+@media(max-width:720px){
+  .labhead{padding-block:14px;gap:9px}
+  .labhead .compareLab{gap:5px}
+  .lab .labNav button{flex-direction:column;gap:8px;padding:11px 0 10px}
+  .labNav button svg{width:24px;display:block}
+  .labNav span,.labNav b{display:block;font-size:13px;white-space:nowrap;font-weight:500}
+  .labNav small,.labNav strong{display:none}
+  .lab .labSheet{padding:23px 0 26px;row-gap:21px}
+  .lab .question{display:block}
+  .lab .question h1{font-size:26px;margin:7px 0}
+  .labSheet .question .running{font-size:11px;letter-spacing:.06em}
+  .labSheet .question>p{font-size:14px;line-height:1.75}
+  .lab .question .shelfDB{margin-top:19px}
+  .dbCells{gap:4px;margin:4px 0 8px}
+  .dbCells span{font-size:12px}
+  .dbCells button{font-size:16px;height:36px}
+  .dbTitle{font-size:14px;padding-bottom:6px}
+  .lab .pairSketch{border:none;padding:0}
+  .lab .pairSketch svg{display:none}
+  .lab .pairSketch p{margin-top:10px;color:#56695f;font-size:13px}
+  .lab .mechanism{padding:0;border-top:0}
+  .lab .observing{gap:21px}
+  .lab .observing button,.lab .chooseBit button,.labControls>button{font-size:13px}
+  .lab .chooseBit h2,.lab .labCaption h2{font-size:18px}
+  .lab .labCaption span{font-size:12px}
+  .labControls{padding-top:2px}
+  .labControls .observing button{padding-bottom:7px}
+  .labControls>button,.labControls>span{padding-bottom:7px}
+  .lab .labExplain,.lab #requests p,.lab .oneView{font-size:13px;line-height:1.75}
+  .lab .labExplain{margin:14px 0}
+  .labVec{grid-template-columns:23% repeat(4,minmax(0,1fr));gap:2px}
+  .labVec b,.cipherGrid span{font-size:14px}
+  .serverFormula{grid-template-columns:32px auto 40px;gap:3px}
+  .serverFormula b,.serverFormula strong,.serverFormula span,.labVec span{font-size:12px}
+  .serverFormula b{overflow-wrap:anywhere}
+  .gateTable>div{padding-inline:6px;font-size:13px}
+  .gateTable b{font-size:15px}
+  .gateDots{gap:6px}
+  .gateDots i{width:8px;height:8px}
+  .blockRow>div{font-size:12px}
+  .blockRow b{font-size:16px}
+  .xorLab{font-size:16px}
+  .working{margin-top:10px}
+  .readout,.lab .resultBit{padding:10px 12px;gap:5px;font-size:13px;margin-top:12px}
+  .readout strong,.lab .resultBit strong{font-size:21px}
+  .readout small{font-size:13px}
+  .calculation>div{grid-template-columns:1fr;gap:4px}
+  .lessonNotes{grid-template-columns:1fr;gap:14px;font-size:13px}
+  .lessonNotes div>span{margin:0 8px 0 0;display:inline}
+  .lessonNotes button{text-align:left}
+  .labNext{margin-top:4px;justify-self:end}
+  .lab .folio{margin-top:20px}
+  #labOverview table,#labOverview tbody,#labOverview th,#labOverview td{display:block}
+  #labOverview thead{display:none}
+  #labOverview tr{display:grid;grid-template-columns:1fr auto;margin-bottom:14px;border-top:1px solid var(--line);padding:10px 0}
+  #labOverview :is(td,th){border:0;padding:3px 0;font-size:13px}
+  #labOverview tr td:first-of-type{text-align:right}
+  #labOverview tr td:nth-of-type(n+2){grid-column:1/-1;display:flex;gap:6px}
+  #labOverview tr td:nth-of-type(n+2):before{content:attr(data-label);color:var(--muted);flex:0 0 80px}
+}
+@media(max-width:359px){
+  .labNav b{font-size:12px}
+  .lab .question h1{font-size:23px}
+  .dbLegend{gap:3px 10px}
+  .lab .observing{gap:13px}
+  .gateDots{gap:4px}
+  .readout strong{font-size:18px}
+  .labVec b{font-size:13px}
+}
+@media(prefers-reduced-motion:no-preference){
+  @keyframes labPress{from{opacity:.62;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+  .readout strong,.resultBit strong{animation:labPress .22s ease-out}
+  .labNav button svg{transition:transform .18s}
+  .labNav button:hover svg{transform:translateY(-2px)}
+}
+
+.schemeFamily{display:grid;grid-template-columns:1fr 4fr;font-size:12px;color:#58695f;line-height:1.5;letter-spacing:.11em}
+.schemeFamily span{display:flex;gap:12px;align-items:center}
+.schemeFamily span:after{content:'';height:1px;background:var(--wire);flex:1}
+.schemeFamily span:first-child{padding-right:22px}
+.lab .labNav{border-top:0}
+.labSheet .running{text-transform:none;letter-spacing:.045em}
+.labControls .observing i{font:italic 17px var(--book);color:inherit}
+.labControls .observing button{gap:8px}
+.stageAdvance{padding-top:17px}
+.stageAdvance button{color:var(--inkLab);gap:10px;font-size:14px;font-weight:550}
+.stageAdvance button:hover{text-decoration:underline;text-underline-offset:5px}
+.exampleEq{font:18px/1.6 var(--mono);padding:10px 14px;background:var(--inkLight);color:var(--inkLab)}
+.gateTable.codeList>div{grid-template-columns:25% 50% 25%}
+.codeList b{font-family:var(--mono);white-space:nowrap}
+.codeList span:last-child{font-size:13px;color:var(--inkLab);text-align:right}
+.labNav button+button:nth-child(2):before{display:none}
+@media(max-width:1200px){
+ .labControls .observing{gap:17px}
+ .labControls .observing button{font-size:14px;gap:6px}
+}
+@media(max-width:720px){
+ .schemeFamily{font-size:11px;letter-spacing:.01em}
+ .schemeFamily span:first-child{padding-right:8px}
+ .schemeFamily span{gap:7px}
+ .labhead{padding:13px 0}
+ .lab .labNav button{gap:5px;padding:8px 0 9px}
+ .lab .labSheet{padding-top:18px}
+ .labControls .observing{gap:16px}
+ .labControls .observing button{font-size:13px}
+ .labControls .observing i{display:none}
+ .labControls{gap:5px}
+ .labControls>button{gap:5px}
+ .labControls>span{font-size:11px}
+ .labControls{scroll-margin-top:14px}
+ .exampleEq{font-size:15px}
+ .codeList span:last-child{font-size:12px}
+}
+@media(max-width:365px){
+ .labControls .observing{gap:11px}
+ .labControls .observing button,.labControls>button{font-size:12px}
+ .labControls>button svg{display:none}
+ .schemeFamily{letter-spacing:0}
+ .labControls>span{display:none}
+}
+
+.schemeFamily span{white-space:nowrap}
+.stageAdvance button{color:#fff;background:var(--inkLab);padding:11px 17px;border-radius:4px;gap:16px;font-size:13px}
+.stageAdvance button:hover{color:white;text-decoration:none;filter:brightness(.9)}
+@media(max-width:359px){.schemeFamily span:first-child:after{display:none}}

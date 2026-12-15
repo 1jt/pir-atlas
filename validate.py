@@ -39,15 +39,15 @@ def validate(files):
                 and not re.search(r"[\\\s<>\"'@]", url),
                 f"{location} 需要不含凭据的 HTTPS 网址")
 
-    for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css"):
+    for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css", "primer.js", "primer.css"):
         require(files.get(name, "").strip(), f"{name} 缺失或为空")
         check_text(files[name], name)
 
     html, app, source = files["index.html"], files["app.js"], files["papers.js"].strip()
-    for name in ("styles.css", "library.css", "atlas.css"):
+    for name in ("styles.css", "library.css", "atlas.css", "primer.css"):
         require(f'<link rel="stylesheet" href="{name}">' in html, f"缺少样式表 {name}")
     scripts = re.findall(r'<script\s+src="([^"]+)"\s*></script>', html)
-    require(scripts == ["papers.js", "atlas.js", "app.js"], "脚本缺失或加载顺序有误")
+    require(scripts == ["papers.js", "atlas.js", "primer.js", "app.js"], "脚本缺失或加载顺序有误")
     require(html.index('id="main"') < html.index('src="papers.js"'), "主内容区应先于脚本加载")
     require(not re.search(r"\bconst\s+D\s*=", app), "应用脚本中残留了另一份数据")
     require(source.startswith("const D = [") and source.endswith("];"), "papers.js 格式有误")
@@ -125,6 +125,6 @@ def validate(files):
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent
     files = {name: (root / name).read_text(encoding="utf-8-sig")
-             for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css")}
+             for name in ("index.html", "styles.css", "papers.js", "app.js", "atlas.js", "atlas.css", "library.css", "primer.js", "primer.css")}
     count, edges = validate(files)
     print(f"检查通过，共 {count} 篇论文、{edges} 条关联。")
