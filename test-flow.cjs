@@ -5,38 +5,85 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, 'flow.js'), 'utf8');
-const {db, initial, query, answer, expand, preprocess, compactInitial, candidates, reconstruct} =
+const {db, initial, query, answer, expand, preprocess, compactInitial, candidates, reconstruct,
+    scanFrames, serverFrames} =
     vm.runInNewContext(code + '\npiano');
 const block = x => Math.floor(x / 4);
 const parity = (indices, records = db) => indices.reduce((v, i) => v ^ records[i], 0);
 const blocks = [0, 1, 2, 3];
 
-function checkTable(state, records) {
+function checkTable(state, records, cut = 4, compact = false) {
     const {rows, backups, replacements} = state;
     assert.equal(rows.length, 8);
     assert.equal(backups.length, 4);
     assert.equal(replacements.length, 4);
-    for (const h of rows) {
+    for (const [key, h] of rows.entries()) {
+        assert.equal(h.key, key);
         assert.equal(h.override, null);
         assert.ok(!('set' in h));
         const indices = [...expand(h)];
         assert.deepEqual(indices.map(block), blocks);
-        assert.equal(h.p, parity(indices, records));
+        assert.equal(h.p, parity(indices.slice(0, cut), records));
     }
     for (const j of blocks) {
         assert.equal(backups[j].length, 2);
-        assert.equal(replacements[j].length, 2);
-        for (const backup of backups[j]) {
+        const expectedDraws = [[3, 0], [5, 7], [11, 8], [12, 14]];
+        assert.deepEqual(Array.from(replacements[j], h => h.r), compact || j >= cut ? [] : expectedDraws[j]);
+        for (const [i, backup] of backups[j].entries()) {
+            assert.equal(backup.key, 8 + 2 * j + i);
             assert.ok(!('set' in backup));
             const indices = [...expand(backup)];
             assert.deepEqual(indices.map(block), blocks);
-            assert.equal(backup.p, parity(indices.filter((_, b) => b !== j), records));
+            assert.equal(backup.p, parity(indices.filter((_, b) => b < cut && b !== j), records));
         }
         for (const {r, value} of replacements[j]) {
             assert.equal(block(r), j);
             assert.equal(value, records[r]);
         }
     }
+}
+
+// No mutable object (including a queue or its entries) may span two snapshots.
+function checkDetached(items) {
+    const seen = new Set();
+    function visit(item) {
+        if (!item || typeof item !== 'object') return;
+        assert.ok(!seen.has(item), 'A later frame could change an earlier one');
+        seen.add(item);
+        Object.values(item).forEach(visit);
+    }
+    items.forEach(visit);
+}
+
+for (const compact of [false, true]) {
+    const frames = scanFrames(compact);
+    const final = compact ? compactInitial : initial;
+    assert.equal(frames.length, 5);
+    frames.forEach((state, cut) => checkTable(state, db, cut, compact));
+    assert.deepEqual(frames[4], final);
+    checkDetached([final, ...frames, ...scanFrames(compact)]);
+}
+assert.deepEqual(scanFrames(), scanFrames(false));
+
+// Build expectations from the request alone. A compact frame cycles through
+// every possible gap. A full-index frame may reveal only the prefix read so far.
+function checkServer(request, compact, reply) {
+    const wire = Object.freeze([...request]);
+    const frames = serverFrames(wire, compact);
+    assert.equal(frames.length, 4);
+    checkDetached([wire, ...frames]);
+    for (const b of blocks) {
+        const frame = frames[b];
+        assert.deepEqual(Object.keys(frame).sort(), ['indices', 'result', 'values']);
+        const expected = compact
+            ? blocks.map(i => i === b ? null : i * 4 + wire[i < b ? i : i - 1])
+            : blocks.map(i => i <= b ? wire[i] : null);
+        assert.deepEqual([...frame.indices], expected);
+        assert.deepEqual([...frame.values], expected.map(i => i === null ? null : db[i]));
+        assert.equal(frame.result, parity(expected.filter(i => i !== null)));
+        if (compact) assert.equal(frame.result, reply[b]);
+    }
+    if (!compact) assert.equal(frames[3].result, reply);
 }
 
 // Three-digit bytes keep record values, complete hints and server replies
@@ -90,6 +137,7 @@ function checkQuery(x, before) {
     assert.equal(t.reply, parity(sent));
     checkByte(t.reply);
     assert.equal(answer(request), t.reply);
+    checkServer(request, false, t.reply);
     assert.equal(t.value, used.p ^ t.reply ^ spare.value);
     assert.equal(t.value, db[x]);
     if (spare.r === x) assert.equal(used.p, t.reply);
@@ -154,12 +202,14 @@ for (const a of blocks) for (const b of blocks) for (const c of blocks) {
     const offsets = [a, b, c];
     const replies = candidates(offsets);
     assert.deepEqual([...replies], expectedReplies(offsets));
+    checkServer(offsets, true, replies);
     replies.forEach(checkByte);
     // The revised protocol sends one index per block. Cover all 4^4 requests.
     for (const d of blocks) {
         const request = [a, 4 + b, 8 + c, 12 + d];
         const reply = answer(request);
         assert.equal(reply, parity(request));
+        checkServer(request, false, reply);
         checkByte(reply);
     }
 }
@@ -181,6 +231,11 @@ assert.deepEqual(nine.reply, five.reply);
 assert.deepEqual([five.j, nine.j], [1, 2]);
 assert.deepEqual([five.used.p ^ five.reply[1], nine.used.p ^ nine.reply[2]], [165, 179]);
 assert.deepEqual([five.value, nine.value], [db[5], db[9]]);
+assert.deepEqual(serverFrames(five.request, true), serverFrames(nine.request, true));
+const threeFull = query(3), fiveFull = query(5);
+assert.notEqual(threeFull.j, fiveFull.j);
+assert.deepEqual(threeFull.request, fiveFull.request);
+assert.deepEqual(serverFrames(threeFull.request), serverFrames(fiveFull.request, false));
 
 function checkCompact(x, before) {
     const snapshot = JSON.stringify(before);
@@ -194,6 +249,7 @@ function checkCompact(x, before) {
     const offsets = [...expand(t.used)].filter((_, b) => b !== j).map(i => i % 4);
     assert.deepEqual([...t.request], offsets);
     assert.deepEqual([...t.reply], expectedReplies(offsets));
+    checkServer(t.request, true, t.reply);
     assert.equal(t.value, t.used.p ^ t.reply[j]);
     assert.equal(t.value, db[x]);
 

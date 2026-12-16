@@ -19,32 +19,59 @@ const piano = (() => {
     const xor = terms => terms.reduce((p,v)=>p^v,0);
 
     // One pass. At each iteration only the current chunk is available.
-    function preprocess(read = j => db.slice(j*4,j*4+4), compact=false) {
+    function preprocess(read = j => db.slice(j*4,j*4+4), compact=false, onStep) {
         const rows = Array.from({length:8},(_,key)=>({key,override:null,p:0}));
         const backups = blocks.map(j=>[0,1].map(i=>({key:8+2*j+i,p:0})));
-        const replacements = [];
+        const replacements = blocks.map(()=>[]);
+        const state = {rows,backups,replacements};
+        onStep?.(state);
         for (const j of blocks) {
             const chunk = read(j);
             const update = h => {h.p ^= chunk[offsets[h.key][j]];};
             rows.forEach(update);
-            replacements.push(compact ? [] : draws[j].map(r=>({r,value:chunk[r%4]})));
+            if (!compact) replacements[j] = draws[j].map(r=>({r,value:chunk[r%4]}));
             backups.forEach((queue,b)=>{if (b!==j) queue.forEach(update);});
+            onStep?.(state);
         }
-        return {rows,backups,replacements};
+        return state;
+    }
+    function scanFrames(compact=false) {
+        const frames = [];
+        const copy = entries => entries.map(entry=>({...entry}));
+        preprocess(undefined,compact,({rows,backups,replacements})=>frames.push({
+            rows:copy(rows), backups:backups.map(copy), replacements:replacements.map(copy)
+        }));
+        return frames;
     }
     const initial = preprocess();
     const answer = request => xor(request.map(i=>db[i]));
 
     const compactInitial = preprocess(undefined,true);
     // Appendix A, Fig. 3. The server receives three offsets, no missing-block tag.
-    function candidates(request) {
-        const q = [xor(request.map((v,i)=>db[4*(i+1)+v]))];
-        request.forEach((v,i)=>q.push(q[i] ^ db[4*(i+1)+v] ^ db[4*i+v]));
-        return q;
-    }
     function reconstruct(request,missing) {
         return blocks.map(b=>b===missing ? null : 4*b+request[b<missing?b:b-1]);
     }
+    // Only the wire message and the public variant enter this server view.
+    function serverFrames(request,compact=false) {
+        const indices = compact ? reconstruct(request,0) : blocks.map(()=>null);
+        const values = indices.map(i=>i===null ? null : db[i]);
+        let result = compact ? xor(values.slice(1)) : 0;
+        return blocks.map(b=>{
+            if (!compact) {
+                indices[b] = request[b];
+                values[b] = db[indices[b]];
+                result ^= values[b];
+            } else if (b>0) {
+                // Moving the gap one block right requires only one new read.
+                indices[b-1] = 4*(b-1)+request[b-1];
+                values[b-1] = db[indices[b-1]];
+                result ^= values[b] ^ values[b-1];
+                indices[b] = values[b] = null;
+            }
+            return {indices:indices.slice(),values:values.slice(),result};
+        });
+    }
+    const candidates = request => serverFrames(request,true).map(frame=>frame.result);
     // Each viewable trace is a snapshot. Reviewing a step never consumes another entry.
     function query(x, before=initial, compact=false) {
         if (!Number.isInteger(x) || x<0 || x>=16) throw RangeError('索引超出示例范围');
@@ -74,7 +101,7 @@ const piano = (() => {
     const op = '<i>⊕</i>';
     // Prefixes describe the kind of number. The protocol still sends integers.
     const index = n=>'#'+n;
-    const offset = n=>'+'+n;
+    const offset = String;
     const address = n=>`<span class="pf-index">${index(n)}</span>`;
     const shift = n=>`<span class="pf-offset">${offset(n)}</span>`;
     const amount = n=>`<b class="pf-amount">${n}</b>`;
@@ -93,27 +120,6 @@ const piano = (() => {
     const line = (label,html,right='')=>`<div class="pf-row"><span>${label}</span>${html}<span>${right}</span></div>`;
     const columns = (end='')=>`<div class="pf-row pf-labels"><span></span>${blocks.map(b=>`<span>${labelBlock(b)}</span>`).join('')}<span>${end}</span></div>`;
 
-    // The schematic shows the public toy database. Only the aggregate enters the trace.
-    function grid(set,limit=4,example=null) {
-        const interactive=example!==null;
-        return `<div class="pf-grid">${blocks.map(b=>{
-            const row = set[b]===null ? -1 : set[b]%4;
-            const title=interactive ? `<button data-cut="${b+1}" aria-pressed="${b+1===limit}"
-                title="回看读完第 ${b+1} 块的状态">${labelBlock(b)}</button>` : `<span>${labelBlock(b)}</span>`;
-            return `<div class="pf-block ${b>=limit?'pf-later':''}" style="--i:${b};--r:${row}">
-                ${title}<div class="pf-stack">
-                ${blocks.map(i=>{
-                    const x=4*b+i, tag=interactive?'button':'span';
-                    const attrs=interactive?`data-cmd="inspect" data-address="${x}" aria-pressed="${x===example}"`:'';
-                    return `<${tag} ${attrs} class="pf-cell ${row===i?'hit':''}"
-                        aria-label="索引 ${x}，第 ${b+1} 块，偏移 ${i}，记录值 ${db[x]}${row===i?'，选入本组':''}">
-                        <small class="pf-index">${index(x)}</small><b>${db[x]}</b></${tag}>`;
-                }).join('')}
-                ${row<0?'':'<i></i>'}</div>
-                <div class="pf-sum">${b>=limit?'·':row<0?'<small>略过</small>':db[set[b]]}</div>
-            </div>`;
-        }).join('')}</div>`;
-    }
     function reserved(entry,label='') {
         return `<div class="pf-entry">${label?`<small>${label}</small>`:''}${address(entry.r)}
             ${ic('arrow',15)}<b>${entry.value}</b></div>`;
@@ -126,26 +132,62 @@ const piano = (() => {
             <div class="pf-stock-row"><span></span><span>先用</span><span>再用</span></div>${rows}</div>`+
             foot('客户端预存','<span class="pf-saved">4 块 × 2 条 = 8 条记录</span>');
     }
-    function offline(sample,compact,limit,example) {
-        const spare = sample==='spare', backup=sample==='backup';
-        const state=compact?compactInitial:initial;
-        const tabs = tabButton('main','主提示',sample==='main')+
-            (compact?'':tabButton('spare','预存记录',spare))+tabButton('backup','备用提示',backup);
-        const title=bar(`<div class="pf-choices">${tabs}</div>`,spare?'索引 → 值':'点一格看位置');
-        if (spare) return title+stock();
-        const set=backup ? omit(expand(state.backups[1][0]),1) : expand(state.rows[0]);
-        const vals=set.slice(0,limit).filter(x=>x!==null).map(i=>db[i]);
-        const stored=vals.length===1 ? hl(vals[0]) : `${vals.join(op)}<i>=</i>${hl(xor(vals))}`;
-        return title + grid(set,limit,example) +
-            foot(limit===4 ? backup?'备用异或值':'主提示 H₁' : '已读 '+limit+' / 4 块',stored);
-    }
-    function lookup(t) {
-        return bar('主提示表','中间是索引，右侧是提示值')+
-            `<div class="pf-table">${columns('提示值')}
-            ${t.before.rows.map((h,i)=>line(hintLabel(i),
-                expand(h).map((n,b)=>`<b class="pf-index ${b===t.j?(i===t.k?'is-key':'is-scan'):''}">${index(n)}${n===h.override?'<sup>*</sup>':''}</b>`).join(''),h.p))
-                .map((row,i)=>i===t.k?row.replace('pf-row','pf-row match'):row).join('')}</div>`+
+
+    // Each column is expanded for the reader. The client stores the key, not this grid.
+    function hintTable(t,step,sample,selected) {
+        const scan=step===0, backup=scan && sample==='backup', dock=step>=2;
+        const state=scan?(t.compact?compactInitial:initial):t.before;
+        const list=backup ? state.backups.flat() : state.rows;
+        const choices=tabButton('main','主提示',sample==='main')+
+            tabButton('backup','备用提示',backup)+(t.compact?'':tabButton('spare','预存记录',sample==='spare'));
+        const header=scan ? bar(`<div class="pf-choices">${choices}</div>`,sample==='spare'?'每块两条':'点行看取值') :
+            bar(dock?'本地提示表':'主提示表',dock?'':'按密钥展开索引');
+        const body=scan && sample==='spare'?stock():
+            `<div class="pf-table" data-stay="hints">
+              <div class="pf-row pf-labels"><span>${backup?'备用':'提示'}</span>
+                ${blocks.map(b=>`<span>${labelBlock(b)}</span>`).join('')}
+                <span>${scan?'<em>上次 ⊕ 本块</em>':''}提示值</span>
+              </div>
+              ${list.map((h,i)=>{
+                  const set=backup?omit(expand(h),Math.floor(i/2)):expand(h);
+                  const tag=scan?'button':'div';
+                  const attr=scan?`data-cmd="hint" aria-pressed="${selected===i}"`:'';
+                  const label=backup?'B'+sub[i+1]:hintLabel(i);
+                  return `<${tag} class="pf-row ${!scan&&i===t.k?'match':''}" data-hint="${i}" ${attr}>
+                    <span>${label}</span>
+                    ${set.map((n,b)=>`<b data-block="${b}" class="${n===null?'is-hole':'pf-index'} ${!scan && b===t.j?(i===t.k?'is-key':'is-scan'):''}">${n===null?'':index(n)}${n!=null&&n===h.override?'<sup>*</sup>':''}</b>`).join('')}
+                    <span>${scan?'<em></em>':''}<strong>${scan?0:h.p}</strong></span>
+                  </${tag}>`;
+              }).join('')}
+            </div>`;
+        const memory=dock ? `<div class="pf-kept">${step===5?'更新位置':'查询索引'} <b class="pf-index">${step===5?hintLabel(t.k):index(t.x)}</b>
+            <small>${step===5?'备用值 '+t.backup.p:t.compact?'第 '+(t.j+1)+' 块':index(t.spare.r)+' 存值 '+t.spare.value}</small></div>`:
+            scan ? `<div class="pf-hint-line"></div>`:
             foot(t.before!==initial && t.before!==compactInitial?'* 上轮补入的索引':'第一条匹配的提示',`${hintLabel(t.k)}<i>=</i>${hl(t.used.p)}`);
+        return `<aside class="pf-memory" aria-label="客户端本地存储">${header}${body}${memory}</aside>`;
+    }
+
+    function database(t,step,sample,selected,example) {
+        const scan=step===0;
+        const set=!scan || sample==='spare'?blocks.map(()=>null):sample==='backup' ?
+            omit(expand(t.before.backups.flat()[selected]),Math.floor(selected/2)) : expand(t.before.rows[selected]);
+        const board=`<div class="pf-grid" data-stay="db">${blocks.map(b=>`<div class="pf-block" data-chunk="${b}">
+            <span>${labelBlock(b)}</span><div class="pf-stack">
+            ${blocks.map(i=>{
+                const x=4*b+i, tag=scan?'button':'span';
+                const attrs=scan?`data-cmd="inspect" data-address="${x}" aria-pressed="${x===example}"`:'';
+                const hit=scan&&(sample==='spare'?draws[b].includes(x):x===set[b]);
+                return `<${tag} ${attrs} class="pf-cell ${hit?'hit':''}" data-record="${x}"
+                    aria-label="索引 ${x}，第 ${b+1} 块，偏移 ${i}，记录值 ${db[x]}${hit?'，选入本组':''}">
+                    <small class="pf-index">${index(x)}</small><b>${db[x]}</b></${tag}>`;
+            }).join('')}</div></div>`).join('')}</div>`;
+        const recap=step>=4;
+        const note=scan?guide(example??0):step===1?'每块 4 条，索引从 #0 开始':step===2?'尚未收到请求':'按请求读取';
+        return `<aside class="pf-vault" aria-label="服务器">
+            ${bar(recap?'已返回':'数据库',step<2?'4 块 · 16 条记录':'')}
+            ${recap ? `<div data-stay="work" class="pf-receipt">
+                ${[].concat(t.reply).map((v,i)=>`<div><small>${t.compact?'缺块 '+(i+1):'异或值'}</small><b>${v}</b></div>`).join('')}</div>`:board}
+            <div class="pf-db-note">${recap?'计算结束':note}</div></aside>`;
     }
     function formulate(t) {
         const {j,k,used,spare,compact,request}=t, set=expand(used);
@@ -161,7 +203,7 @@ const piano = (() => {
             ${reserved(queue[0],'本次取用')}
             ${queue.length>1?reserved(queue[1],'下一条'):''}
         </div>`;
-        return bar(compact?'从块首数起':'客户端预存 · '+labelBlock(j),compact?'每块偏移从 +0 开始':'索引 → 值')+stock+
+        return bar(compact?'从块首数起':'客户端预存 · '+labelBlock(j),compact?'每块偏移从 0 开始':'索引 → 值')+stock+
             `<div class="pf-switch">${columns()}
                 ${compact?line('索引',cells(set,j)):''}
                 ${line(compact?'偏移':hintLabel(k),cells(original,j,compact?'is-cut':'is-key',compact?'offset':'index'))}
@@ -169,29 +211,20 @@ const piano = (() => {
                 ${image}
             </div>`+foot('留在客户端',`<span class="pf-saved">${compact?'目标在'+labelBlock(j):'替换值 '+spare.value}　·　${hintLabel(k)} 的值为 ${used.p}</span>`);
     }
-    // Only the wire request goes into the server view. No target-dependent styling.
+
+    // The server renderer receives only the transmitted integers and the protocol variant.
     function server(request,compact,showValues,checkedRow) {
-        if (compact) {
-            const q=candidates(request);
-            let calculation=foot('返回全部候选值',words(q));
-            const rows=blocks.map(b=>{
-                const set=reconstruct(request,b);
-                const values=set.filter(i=>i!==null).map(i=>db[i]);
-                const checked=b===checkedRow;
-                if (checked) calculation=foot('第 '+(b+1)+' 项',values.join(op)+'<i>=</i>'+hl(q[b]));
-                const entries=set.map(n=> n===null ? '<b class="is-hole"></b>' :
-                    `<b class="pf-pair">${showValues?'':`<small class="pf-index">${index(n)}</small>`}${db[n]}</b>`);
-                const readings=set.filter(n=>n!==null).map(n=>`索引 ${n} 的值 ${db[n]}`).join('，');
-                return `<button class="pf-row" data-cmd="compute" data-row="${b}" aria-pressed="${checked}"
-                    aria-label="缺第 ${b+1} 块，${readings}，异或值 ${q[b]}，点按验算">
-                    <span>缺块 ${b+1}</span>${entries.join('')}<span>${q[b]}</span></button>`;
-            }).join('');
-            return bar(`<div class="pf-choices">${tabButton('indices','索引和值',!showValues)}${tabButton('values','只看值',showValues)}</div>`,'点一行验算')+
-                `<div class="pf-mat">${columns('异或值')}${rows}</div>`+calculation;
-        }
-        const data=request.map(x=>db[x]);
-        return bar('按索引取值','# 表示索引')+grid(request)+
-            foot('返回 1 个值',`${data.join(op)}<i>=</i>${hl(answer(request))}`);
+        const frames=serverFrames(request,compact);
+        const rows=frames.map(({indices,values,result},b)=>{
+            const entries=indices.map((n,i)=>n===null?'<b class="is-hole"></b>':
+                `<b class="pf-pair">${showValues?'':`<small class="pf-index">${index(n)}</small>`}${values[i]}</b>`);
+            const label=compact?'缺块 '+(b+1):'读到 '+(b+1);
+            return `<button class="pf-row" data-cmd="compute" data-row="${b}" aria-pressed="${b===checkedRow}"
+                aria-label="${label}，异或值 ${result}，点按验算">
+                <span>${label}</span>${entries.join('')}<span>${result}</span></button>`;
+        }).join('');
+        return bar(`<div class="pf-choices">${tabButton('indices','索引和值',!showValues)}${tabButton('values','只看值',showValues)}</div>`,'点一行验算')+
+            `<div class="pf-mat" data-stay="work">${columns('异或值')}${rows}</div>`+foot('','');
     }
 
     function decode(t, mode, digit) {
@@ -228,7 +261,7 @@ const piano = (() => {
     function renew(t) {
         const {k,j,used,backup,fresh,after,compact}=t;
         const note=compact ? '剩余备用提示' : '剩余备用提示与替换项';
-        return bar('替换主表中的 '+hintLabel(k),'# 表示索引')+
+        return bar('刷新主表中的 '+hintLabel(k),'# 表示索引')+
             `<div class="pf-renew">${columns('异或值')}
             ${line('旧 '+hintLabel(k),cells(expand(used)),used.p)}
             ${line('备用',cells(omit(expand(backup),j)),backup.p)}
@@ -236,17 +269,43 @@ const piano = (() => {
             <small>${labelBlock(j)}${note}　${compact?'':'各 '}${after.backups[j].length} 条</small></div>`+
             foot('补入 '+index(t.x),`${backup.p}${op}${t.value}<i>=</i>${hl(fresh.p)}`);
     }
-    function panel(step,t,sample,limit,mode,digit,showValues,checkedRow,example) {
+
+    // A beat is a state that can be visited in either direction, even after a replay.
+    function beats(step,t) {
         switch(step) {
-            case 0: return offline(sample,t.compact,limit,example);
-            case 1: return lookup(t);
-            case 2: return formulate(t);
-            case 3: return server(t.request,t.compact,showValues,checkedRow);
-            case 4: return decode(t,mode,digit);
-            case 5: return renew(t);
+            case 0: return ['置零','第 1 块','第 2 块','第 3 块','第 4 块'];
+            case 1: return ['确定块','查找索引','取出提示'];
+            case 2: return t.compact?['展开索引','算偏移','删一项','压缩请求']:['取替换项','原提示','替换索引','生成请求'];
+            case 3: return ['接收请求',...blocks.map(b=>(t.compact?'缺块 ':'读到 ')+(b+1))];
+            case 4: return ['接收应答',t.compact?'选候选值':'取替换值','取主提示','还原结果'];
+            case 5: return ['旧提示','删除旧行','补入索引','写回主表'];
         }
     }
 
+    function controls(step,t) {
+        return `<div class="pf-deck">
+            <button data-cmd="motion" title="暂停、继续或重播这一步"></button>
+            <div role="group" aria-label="分解动作">${beats(step,t).map((name,b)=>
+                `<button data-cut="${b}" aria-pressed="false">${name}</button>`).join('')}</div>
+            <span class="pf-status" role="status"></span>
+        </div>`;
+    }
+    function board(step,t,sample,selected,mode,digit,showValues,checkedRow,example) {
+        let center;
+        if (step===2) center=formulate(t);
+        if (step===3) center=server(t.request,t.compact,showValues,checkedRow);
+        if (step===4) center=decode(t,mode,digit);
+        if (step===5) center=renew(t);
+        return `<section class="pf-figure" aria-label="${stageTitle(step,t.compact)}图解">
+            ${channel(step,t)}
+            <div class="pf-board ${center?'pf-docked':'pf-wide'}">
+              ${hintTable(t,step,sample,selected)}
+              ${center?`<div class="pf-focus">${center}</div>`:''}
+              ${database(t,step,sample,selected,example)}
+            </div>
+            ${controls(step,t)}
+        </section>`;
+    }
     function guide(x) {
         return `<div class="pf-guide" role="status" aria-live="polite">
             <span>索引<strong class="pf-index">${index(x)}</strong></span>
@@ -258,19 +317,19 @@ const piano = (() => {
     function copy(step,t,sample,second) {
         const {x,j,k,used,spare,backup,value,reply,fresh,compact}=t;
         const h=hintLabel(k), blockName=labelBlock(j);
-        if (step===0) {
-            if(sample==='spare') return ['每块另存两条记录',
-                `读到第 2 块时，客户端随机抽到 ${address(5)} 和 ${address(7)}，连同各自的值 ${amount(db[5])} 和 ${amount(db[7])} 一起保存。将来查这一块，先用第一条。`,
-                '替换值的用途','查询时只发送索引。客户端用预存的值抵消替换项。每块的两份替换项按顺序取用，每份只用一次。'];
-            if(sample==='backup') return ['先空出一块',
-                '这是给第 2 块准备的备用提示。只取其余三块中标出的记录值做异或，查完再补上空位。',
-                '备用提示如何生成','主提示和备用提示在同一次扫描中更新。每读一块，就更新所有主提示和需要这一块的备用提示，然后丢掉这一块。'];
-            if(!compact) return ['先备好替换项',
-                `客户端用绿格里的值计算提示，同时从每块随机存两条记录。比如在第 2 块，客户端预存了索引 ${address(5)} 和它的值 ${amount(db[5])}。`,
-                '为什么提前存', '抽取时还不知道将来会查哪个位置。点击「预存记录」可看全部八条。查询时发出替换项的索引，保留它的值来还原结果。'];
-            return ['先看位置，再读值',
-                '# 标出位置，右侧三位数是记录值。客户端每块选一条，把绿格里的值做异或（⊕），存成一条提示。',
-                '一条提示怎么生成',`索引从 #0 开始。密钥 K₁ 在四块中选出 #1、#6、#8、#13。对这四个位置的值做异或，得到 ${amount(initial.rows[0].p)}。客户端只保存密钥和这个数。读同一遍数据时还会准备其他提示${compact?'':'和替换项'}，此时还没指定要查哪条记录。`];
+        if(step===0) {
+            if(sample==='spare') return ['每块预存两条',
+                `第 2 块到达时，客户端抽到 ${address(5)} 和 ${address(7)}，连同各自的值 ${amount(db[5])} 和 ${amount(db[7])} 一起保存。查询时依次取用。`,
+                '为什么提前存','查询时只发送索引。客户端用预存的值抵消替换项，每份只用一次。'];
+            if(sample==='backup') return ['给每块留一个空位',
+                '备用提示也从 0 开始。每行跳过虚线框所在的块，其余三块各取一个值。查完后，用刚读到的记录补上空位。',
+                '备用提示何时生成','主提示、备用提示在同一次扫描中更新。每块有两条备用提示，这里用 B 标记。'];
+            return ['逐块生成提示表',compact?
+                '客户端先把每行的提示值置 0。每收到一块，各行按蓝色索引取一个值，与原提示值异或。算完就丢弃这一块。':
+                `每行从 0 开始，每块取一个值做异或。客户端还会预存替换项，比如第 2 块的 ${address(5)} 和它的值 ${amount(db[5])}。`,
+                compact?'客户端存了什么':'预存了哪些记录',compact?
+                '每行先生成一个密钥。表里的索引由密钥算出，展开是为了看清每行取了什么。客户端保存密钥和提示值，同一趟扫描也生成备用提示。':
+                '点「预存记录」看每块抽到的两对索引和值。主提示、备用提示也在这次扫描中更新。整块数据算完即丢弃。'];
         }
         if(step===1) {
             const why=second ? (used.override!==null ?
@@ -279,24 +338,24 @@ const piano = (() => {
                 '主表的存储格式','图中展开了每个索引，方便核对。客户端每行只存密钥、补入的索引（初始为空）和提示值。查表时只需计算目标所在列的索引。若补入的索引在这一块，就优先用它。'];
         }
         if(step===2) {
-            if (compact) return [`隐去${blockName}的位置`,`${blockName}从 ${address(j*4)} 开始。${x%4===0?`${address(x)} 就在块首，`:`从这里往后数 ${x%4} 格到 ${address(x)}，`}所以偏移是 ${shift(x%4)}。删掉这一项，按顺序发送其余三个偏移。`,
-                '偏移怎样计算','偏移就是索引减去块首的索引。每块的四个位置依次记为 +0、+1、+2、+3。发送时只保留偏移数值。相同的偏移可以出现多次，顺序不能改变。'];
+            if (compact) return [`删去第 ${j+1} 个偏移`,`${blockName}从 ${address(j*4)} 开始。${x%4===0?`${address(x)} 就在块首，`:`从这里往后数 ${x%4} 格到 ${address(x)}，`}所以偏移是 ${shift(x%4)}。删掉这一项，按顺序发送其余三个偏移。`,
+                '偏移怎样计算','偏移就是索引减去块首的索引。每块的四个位置依次记为 0、1、2、3。发送时只保留偏移数值。相同的偏移可以出现多次，顺序不能改变。'];
             return [spare.r===x?'恰好抽中了目标':`用 ${address(spare.r)} 替换 ${address(x)}`,
                 `查询前，客户端已在${blockName}存好 ${address(spare.r)} 和它的值 ${amount(spare.value)}。${spare.r===x?'这条记录恰好就是目标，照常发送。':`现在取出这条记录，把 ${address(spare.r)} 写进请求。`}值 ${amount(spare.value)} 留在本机。`,
                 '为什么从同一块选','这样请求中每块仍有一个索引，服务器看不出替换发生在哪一块。预存记录依次使用，用过就丢。随机抽中目标本身也允许。'];
         }
         if(step===3) return compact ? ['算出四个候选值',
-            '服务器不知道缺的是哪一块，就轮流空出一块，按偏移找到其余三个索引。每行只对记录值做异或，四个结果一起返回。',
+            '服务器依次假设缺了哪一块。先算第一行，再把空位右移，每次抵消一个旧值、加入一个新值。四个结果一起返回。',
             '第一行怎么读',`假设空出第 1 块，收到的第一个偏移 ${shift(t.request[0])} 就用在第 2 块。第 2 块从 #4 开始，往后数 ${t.request[0]} 格，读到 ${address(4+t.request[0])} 的值 ${amount(db[4+t.request[0]])}。换到下一行时，只需把这一条换成第 1 块的对应记录。`] :
             ['每块读一条',
             `服务器按四个索引读取记录，把四个值异或后返回 ${amount(reply)}。请求中没有标记哪一块做了替换。`,
             '读取开销','在线应答读 4 条，只传回一个值。离线预处理已经完整读过 16 条。'];
-        if(step===4) return [`${address(x)} 存的是 ${amount(value)}`,compact ?
+        if(step===4) return [`还原 ${address(x)} 的值`,compact ?
             `客户端知道空出的是${blockName}，取应答的第 ${j+1} 项 ${amount(reply[j])}。与提示值 ${amount(used.p)} 异或，其余三条记录就抵消了。` :
             `提示值和应答异或，抵消相同的三项。再用查询前存好的 ${address(spare.r)} 的值 ${amount(spare.value)} 抵消替换项，就还原了目标值。`,
             '异或与抵消','同一个数异或两次就会抵消。把数写成二进制，每列有奇数个 1 就写 1，有偶数个就写 0。'];
         return [`更新提示 ${h}`,
-            `取出为${blockName}准备的备用提示。把索引 ${address(x)} 填进空位，再把刚读到的记录值 ${amount(value)} 与备用值 ${amount(backup.p)} 异或。新的提示值是 ${amount(fresh.p)}。`,
+            `先删除用过的 ${h}，再取出为${blockName}准备的备用提示。补入 ${address(x)}，将备用值 ${amount(backup.p)} 与记录值 ${amount(value)} 异或，写回这一行。`,
             '为什么保留这个索引',`如果只删旧提示，${address(x)} 就会在表里少出现一次。新提示存下密钥 ${keyLabel(fresh)}、索引 ${address(x)} 和提示值 ${amount(fresh.p)}。展开时${blockName}固定用 ${address(x)}，其余三块按备用密钥生成。`];
     }
 
@@ -309,7 +368,7 @@ const piano = (() => {
         const marked=payload.map(format[kind]);
         const tag=payload.length?'button':'div';
         const replay=payload.length?`data-cmd="transmit" title="重播${label}传输" aria-label="重播${label}传输，内容 ${payload.join('、')}" data-vector="${marked.join(' ')}" data-kind="${kind}"`:'';
-        const items=marked.map((n,i)=>`<b class="pf-${kind} ${step===4 && t.compact && i===t.j?'picked':''}">${n}</b>`).join('');
+        const items=marked.map(n=>`<b class="pf-${kind}">${n}</b>`).join('');
         const terminal=`<svg viewBox="0 0 48 40" aria-hidden="true">
             <rect x="3" y="3" width="42" height="28" rx="2"/><path d="M3 25H45M18 31l-1 6h14l-1-6M12 37h24M10 10l4 4-4 4m8 1h9"/>
             <circle cx="39" cy="28" r=".7"/></svg>`;
@@ -325,9 +384,255 @@ const piano = (() => {
             <span class="pf-server">${rack}服务器</span></div>`;
     }
 
+
+    // Motion only illustrates a snapshot. Seeking and replay never mutate the protocol.
+    function scene(root,step,t,sample,selected,checkedRow,mode,example) {
+        const one=s=>root.querySelector(s), all=s=>Array.from(root.querySelectorAll(s));
+        const figure=one('.pf-figure'), status=one('.pf-status');
+        const labels=beats(step,t), last=labels.length-1;
+        const schedule=[[1200,2490,2490,2490,2500],[980,1070,1070],[950,1180,990,1000],
+            [1550,1680,1680,1680,1950],[1550,1080,1040,1000],[980,1300,1400,1250]][step];
+        const frames=step===0?scanFrames(t.compact):step===3?serverFrames(t.request,t.compact):null;
+        const hints=all('[data-hint]'), records=all('[data-record]'), focus=one('.pf-focus');
+        const show=(el,yes)=>el?.classList.toggle('pf-pending',!yes);
+        const animate=(el,keyframes,duration=410,delay=0)=>el?.animate?.(keyframes,
+            {duration,delay,fill:'backwards',easing:'cubic-bezier(.23,.72,.24,1)'});
+        const pop=(el,delay=0)=>animate(el,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],400,delay);
+        const light=(el,delay=0)=>animate(el,[{backgroundColor:'#79b69a77'},{}],660,delay);
+        function travel(to,from,delay=0) {
+            if(!from || !to) return;
+            const a=from.getBoundingClientRect(), b=to.getBoundingClientRect();
+            if(a.width && b.width) animate(to,[
+                {opacity:.4,transform:`translate(${a.x+a.width/2-b.x-b.width/2}px,${a.y+a.height/2-b.y-b.height/2}px) scale(.68)`},
+                {opacity:1,transform:'none'}],570,delay);
+        }
+
+        // The request leaves the construction area before crossing the wire.
+        function send(vector,left,kind='',source) {
+            const track=one('.pf-track'), frame=one('.pf-frame');
+            const token=document.createElement('span');
+            token.className='pf-cargo '+kind;
+            token.textContent=vector;
+            token.setAttribute('aria-hidden','true');
+            track.append(token);
+            const distance=Math.max(16,(track.clientWidth-token.offsetWidth)/2);
+            const x=left?distance:-distance;
+            const path=[];
+            if(source?.width) {
+                const r=track.getBoundingClientRect();
+                const dx=source.x+source.width/2-r.x-r.width/2;
+                const dy=source.y+source.height/2-r.y-r.height/2;
+                path.push({offset:0,transform:`translate(${dx}px,${dy}px) scale(1.48)`,opacity:1,easing:'ease-in-out'});
+            }
+            const pickup=path.length ? .33 : 0;
+            const duration=pickup?1300:870;
+            path.push({offset:pickup,transform:`translateX(${x}px)`,opacity:pickup?1:0,easing:'ease-out'},
+                {opacity:1,offset:pickup+.1},{opacity:1,offset:.89},
+                {transform:`translateX(${-x}px)`,opacity:0,offset:1});
+            const motion=token.animate(path,{duration,easing:'linear'});
+            motion.onfinish=motion.oncancel=()=>token.remove();
+            animate(frame,[{opacity:0},{opacity:1}],200,duration-40);
+        }
+        function transmit(source) {
+            const track=one('button.pf-track');
+            if(!track) return;
+            for (const a of track.getAnimations({subtree:true})) a.cancel();
+            send(track.dataset.vector,step===4,track.dataset.kind,source);
+        }
+        const setStatus=s=>status.textContent=s;
+        function scan(n,moving) {
+            const col=n-1, frame=frames[n], prior=frames[Math.max(col,0)];
+            const backup=sample==='backup', spare=sample==='spare';
+            const rows=f=>backup?f.backups.flat():f.rows;
+            const before=rows(prior), current=rows(frame);
+            const visibleBlock=Math.max(0,col);
+            for (const el of all('[data-chunk]')) {
+                const b=+el.dataset.chunk;
+                el.classList.toggle('pf-arriving',b===col);
+                el.classList.toggle('pf-current',b===visibleBlock);
+            }
+
+            // Stay on a record the reader inspected until the next block arrives.
+            if(moving || example===null) {
+                const r=spare?draws[visibleBlock][0]:indexAt(current[selected],visibleBlock);
+                const selectedHere=backup&&Math.floor(selected/2)===visibleBlock?visibleBlock*4:r;
+                records.forEach((cell,x)=>cell.setAttribute('aria-pressed',x===selectedHere));
+                one('.pf-db-note').innerHTML=guide(selectedHere);
+            }
+            for(const cell of records) {
+                const x=+cell.dataset.record,b=block(x);
+                const rowHit=spare?draws[b].includes(x):
+                    !(backup&&Math.floor(selected/2)===b)&&indexAt(current[selected],b)===x;
+                cell.classList.toggle('hit',rowHit&&b<n);
+            }
+            one('.pf-frame small').textContent=n?`第 ${n} 块 · ${db.slice(4*col,4*n).join('  ')}`:'全库分块下载';
+            if (moving && n) send(db.slice(4*col,4*n).join('  '),true,'block');
+            hints.forEach((row,i)=>{
+                const data=current[i], base=before[i], skip=backup&&Math.floor(i/2)===col;
+                const cells=Array.from(row.querySelectorAll('[data-block]'));
+                cells.forEach((c,j)=>c.classList.toggle('pf-read',j===col));
+                const expr=row.querySelector('em'), total=row.querySelector('strong');
+                const value=n&&!skip?db[indexAt(data,col)]:null;
+                expr.innerHTML=!n?'':skip?'跳过':`${base.p} ${op} <b>${value}</b> =`;
+                total.textContent=data.p;
+                if(moving && n) {
+                    const delay=865+i*92;
+                    pop(expr,delay);
+                    if(!skip) {
+                        light(cells[col],delay);
+                        // Reveal the selected byte inside its own row, without obscuring adjacent indices.
+                        const term=expr.querySelector('b');
+                        animate(term,[{transform:'scale(.76)',color:'#b8d8ff'},{transform:'scale(1.1)',color:'#a2e0bf'},{transform:'none'}],430,delay+115);
+                        const old=document.createElement('i');
+                        old.className='pf-old';
+                        old.dataset.value=base.p;
+                        total.append(old);
+                        const swap=animate(old,[{opacity:1},{opacity:0}],210,delay+405);
+                        if(swap) swap.onfinish=swap.oncancel=()=>old.remove();
+                        light(total,delay+410);
+                    }
+                }
+            });
+            all('.pf-stock-row').slice(1).forEach((row,i)=>{
+                row.classList.toggle('pf-unread',i>=n);
+                if(moving&&i===col) pop(row,910);
+            });
+            const h=current[selected], selectedName=backup?'B'+sub[selected+1]:hintLabel(selected);
+            const sum=one('.pf-hint-line');
+            const picks=expand(h).slice(0,n).filter((v,i)=>!backup||i!==Math.floor(selected/2));
+            sum.innerHTML=spare?`已保存 ${2*n} 条记录`:
+                `<span>${selectedName}</span>${picks.length?picks.map(i=>db[i]).join(op)+'<i>=</i>':''}${hl(h.p)}`;
+            if(moving&&n) pop(sum,1390+selected*85);
+            const end=one('.pf-stock .pf-saved');
+            if(end) end.textContent=`${n} 块 × 2 条`;
+            setStatus(n===0?'提示值全部置零':`分块下载　${n} / 4`);
+        }
+        function lookup(n,moving) {
+            hints.forEach((el,i)=>{
+                const cell=el.querySelector('[data-block="'+t.j+'"]');
+                el.classList.toggle('match',n>=1&&i===t.k);
+                cell.classList.toggle('is-key',n>=1&&i===t.k);
+                cell.classList.toggle('is-scan',n===0||i!==t.k);
+                if (moving && n===1 && i<=t.k) light(cell,90*i);
+            });
+            show(one('.pf-bottom'),n===2);
+            if(moving && n===2) pop(one('.pf-bottom'));
+            setStatus([labelBlock(t.j),hintLabel(t.k)+' 命中','提示值 '+t.used.p][n]);
+        }
+
+        function form(n,moving) {
+            const rows=Array.from(focus.querySelectorAll('.pf-switch .pf-row:not(.pf-labels)'));
+            const output=rows.at(-1), input=rows.at(-2);
+            show(input,n>=1);
+            show(one('.pf-turn'),n>=2);
+            show(output,n>=3);
+            if(t.compact) input.querySelectorAll('b')[t.j].classList.toggle('is-cut',n>=2);
+            if(moving && !n) travel(t.compact?rows[0]:one('.pf-take'),hints[t.k]);
+            if(moving && n===1) pop(input);
+            if(moving && n===2) pop(one('.pf-turn'));
+            if(moving && n===3) {
+                const prev=Array.from(input.querySelectorAll('b'));
+                output.querySelectorAll('b').forEach((el,i)=>travel(el,
+                    !t.compact&&i===t.j?one('.pf-take .pf-entry:not(.pf-used)'):prev[t.compact&&i>=t.j?i+1:i],75*i));
+            }
+            setStatus(n===3?'请求已就绪':labels[n]);
+        }
+
+        function compute(n,moving,previous) {
+            const i=checkedRow>=0?checkedRow:n-1;
+            const f=frames[i], answer=one('.pf-bottom');
+            if(!n&&moving) transmit(previous?.find(([key])=>key===(step===3?'packet':'reply'))?.[1]);
+            all('[data-row]').forEach((el,b)=>{
+                el.classList.toggle('pf-wait',b>=n);
+                el.classList.toggle('pf-solving',b===i&&checkedRow===-1);
+                if (moving && b===i) {
+                    pop(el);
+                    for(const pair of el.querySelectorAll('.pf-pair')) {
+                        const c=Array.from(el.children).indexOf(pair)-1;
+                        if(!i||f.indices[c]!==frames[i-1].indices[c]) travel(pair,records[f.indices[c]],120);
+                    }
+                    pop(el.lastElementChild,620);
+                }
+            });
+            records.forEach((cell,x)=>cell.classList.toggle('hit',!!f&&f.indices.includes(x)));
+            const done=n===4 && checkedRow===-1;
+            if(!f) {
+                answer.innerHTML='<span>收到请求</span><strong>'+one('.pf-track').dataset.vector+'</strong>';
+                if(moving) pop(answer,1260);
+            } else {
+                // Each subsequent hypothesis cancels a single old value and reads one new one.
+                const terms=checkedRow>=0||!i ? f.values.filter(v=>v!==null) :
+                    t.compact?[frames[i-1].result,frames[i-1].values[i],f.values[i-1]]:[frames[i-1].result,f.values[i]];
+                const label=t.compact?'第 '+(i+1)+' 项':'累积值';
+                const calc=`<span>${label}</span><strong>${terms.join(op)}<i>=</i>${hl(f.result)}</strong>`;
+                const result=`<span>${t.compact?'返回全部候选值':'返回 1 个值'}</span><strong>${t.compact?words(frames.map(r=>r.result)):hl(f.result)}</strong>`;
+                answer.innerHTML=done?result:calc;
+                if(moving && done) {
+                    const final=answer.innerHTML;
+                    answer.innerHTML=calc;
+                    const reveal=animate(answer,[{opacity:1},{opacity:0}],180,1240);
+                    reveal.onfinish=()=>{answer.innerHTML=final;pop(answer);};
+                } else if(moving) pop(answer,430);
+            }
+            setStatus(!n?'接收请求':done?'四行算完后返回':t.compact?'假设空出'+labelBlock(i):'已读 '+(i+1)+' 条');
+        }
+        function read(n,moving,previous) {
+            const values=all('.pf-frame b');
+            const picked=values[t.compact?t.j:0];
+            picked.classList.toggle('picked',n>0);
+            if(!n&&moving) transmit(previous?.find(([key])=>key===(step===3?'packet':'reply'))?.[1]);
+            if(n===1&&moving) light(picked);
+            const parts=all('.pf-decode>div');
+            setStatus(['接收应答',t.compact?'客户端选第 '+(t.j+1)+' 项':'取出预存值','本地异或','还原成功'][n]);
+            if(!parts.length || mode!==0) return;
+            parts.forEach((el,i)=>{
+                const beat=i===parts.length-1?3:i===0?2:1;
+                show(el,n>=beat);
+                if (moving && n===beat) {
+                    if (beat===3) pop(el);
+                    else travel(el.querySelector('b'),i===0?hints[t.k].querySelector('strong'):i===1?picked:one('.pf-kept small'));
+                }
+            });
+            show(one('.pf-bottom'),n===3);
+            if(n===3&&moving) pop(one('.pf-bottom'),300);
+        }
+        function replace(n,moving) {
+            const row=hints[t.k], val=row.querySelector('strong');
+            const [old,spare,fresh]=all('.pf-renew .pf-row:not(.pf-labels)');
+            row.classList.toggle('pf-vacant',n===1||n===2);
+            row.classList.toggle('pf-written',n===3);
+            val.textContent=n===3?t.fresh.p:n?'—':t.used.p;
+            old.classList.toggle('pf-struck',n>=1);
+            show(spare,n>=1);show(fresh,n>=2);show(one('.pf-bottom'),n>=2);
+            show(one('.pf-renew small'),n===3);
+            if(moving&&n===1) {
+                animate(row,[{opacity:0},{opacity:1}],620);
+                animate(old,[{opacity:1},{opacity:.48}],570);
+                pop(spare,470);
+            }
+            if(moving&&n===2) pop(fresh);
+            if(moving&&n===3) {travel(val,fresh.lastElementChild);light(row,535);}
+            setStatus(['读完 '+hintLabel(t.k),'删除旧 '+hintLabel(t.k),'补入 '+index(t.x),'已写回 '+hintLabel(t.k)][n]);
+        }
+        const update=[scan,lookup,form,compute,read,replace][step];
+        return {
+            last,schedule,transmit,
+            frame(n,moving,previous) {
+                for(const a of figure.getAnimations({subtree:true})) a.cancel();
+                all('.pf-cargo,.pf-old').forEach(el=>el.remove());
+                figure.dataset.beat=n;
+                all('[data-cut]').forEach((b,i)=>{
+                    b.setAttribute('aria-pressed',i===n);
+                    b.classList.toggle('pf-past',i<n);
+                });
+                update(n,moving,previous);
+            }
+        };
+    }
+
     function create() {
         let compact=true, round=1, trace, previous, x=6;
-        let mode=0, sample='main', limit=4, digit=0, showValues=false, checkedRow=-1, example=6;
+        let mode=0, sample='main', selected=0, digit=0, showValues=false, checkedRow=-1, example=null;
         const base=()=>compact?compactInitial:initial;
         function first() {
             round=1;
@@ -341,8 +646,8 @@ const piano = (() => {
             version(){
                 return compact ? {name:'附录 A',page:20,step:'压缩偏移'} : {name:'图 1',page:6,step:'同块替换'};
             },
-            render(step) {
-                if(step!==3) checkedRow=-1;
+            render(step,local) {
+                if(!local) {checkedRow=-1;mode=0;example=null;}
                 const second=round===2;
                 const [title,body,question,note]=copy(step,trace,sample,second);
                 const select = `<label class="pf-select">${second?'第二次查询':'查询索引'}
@@ -355,19 +660,18 @@ const piano = (() => {
                 return `<section class="pf-story">
                     <div class="pf-phase"><i>${pad(step+1)}</i>${step===3?'服务器':'客户端'}</div>
                     <h2>${title}</h2><p>${body}</p>
-                    ${step===0 && sample!=='spare' ? guide(example):''}
                     ${targets}
                     <details><summary>${question}</summary><p>${note}</p></details>
-                </section><section class="pf-figure" aria-label="${stageTitle(step,compact)}图解">
-                    ${channel(step,trace)}
-                    ${panel(step,trace,sample,limit,mode,digit,showValues,checkedRow,example)}
-                </section>`;
+                </section>${board(step,trace,sample,selected,mode,digit,showValues,checkedRow,example)}`;
             },
+            scene(root,step) {return scene(root,step,trace,sample,selected,checkedRow,mode,example);},
             action(cmd,arg,step) {
+                if(cmd==='restart') {checkedRow=-1;mode=0;example=null;}
                 if(cmd==='version') {
                     checkedRow=-1;
+                    mode=0;
                     compact=arg==='compact';
-                    example=compact?6:initial.replacements[1][0].r;
+                    example=null;
                     if (round===2) {
                         previous=query(x,base(),compact);
                         trace=query(trace.x,previous.after,compact);
@@ -375,6 +679,7 @@ const piano = (() => {
                     if (sample==='spare') sample='main';
                 }
                 if(cmd==='index-select') {
+                    mode=0;
                     if (round===2) trace=query(+arg,previous.after,compact);
                     else {x=+arg;first();}
                 }
@@ -390,7 +695,8 @@ const piano = (() => {
                 if(cmd==='compute') checkedRow=checkedRow===+arg ? -1 : +arg;
                 if(cmd==='inspect') example=+arg;
                 if(cmd==='digit') digit=+arg;
-                if(cmd==='cut') limit=+arg;
+                if(cmd==='hint') selected=+arg;
+                if(cmd!=='inspect') example=null;
                 if(cmd==='sample') {
                     if(arg.startsWith('view')) mode=+arg.slice(-1);
                     else if(arg==='indices'||arg==='values') showValues=arg==='values';
@@ -398,12 +704,12 @@ const piano = (() => {
                 }
                 return step;
             },
-            reset() {first();mode=0;digit=0;sample='main';limit=4;showValues=false;checkedRow=-1;example=compact?6:initial.replacements[1][0].r;},
+            reset() {first();mode=0;digit=0;sample='main';selected=0;showValues=false;checkedRow=-1;example=null;},
             start() {return round-1;},
             note:'示例有 16 条记录，每条 1 字节，用三位十进制数显示。密钥对应的偏移预先给定。演示两次不同索引的查询，每块备两份材料。省略随机置换、重复查询缓存、失败处理和整表重建。'
         };
     }
-    return {create,query,db,initial,answer,expand,preprocess,compactInitial,candidates,reconstruct};
+    return {create,query,db,initial,answer,expand,preprocess,compactInitial,candidates,reconstruct,scanFrames,serverFrames};
 })();
 
 // The shell owns transport controls, focus and history. A paper owns its trace.
@@ -481,17 +787,84 @@ const paperFlows = (() => {
 
         document.body.append(dlg);
         const strip = find('.pf-line'), content = find('.pf-content');
-        function stop() {
+
+        const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+        let clip,beat=0,autoRun=false,due=0,remaining=0;
+        const pauseIcon=glyph('M8 5v14M16 5v14');
+        function indicators() {
+            find('[data-cmd=play]').innerHTML=autoRun?pauseIcon+'暂停播放':play()+'自动播放';
+            const f=find('.pf-figure');
+            if(!f) return;
+            f.dataset.running=!!timer;
+            const again=beat===clip.last && !remaining;
+            find('[data-cmd=motion]').innerHTML=timer?pauseIcon+'暂停':again?ic('prep',16)+'重播':play()+'继续';
+        }
+        function clear() {
             clearTimeout(timer);
-            timer = 0;
-            find('[data-cmd=play]').innerHTML = play()+'自动播放';
+            timer=0;
         }
-        function auto() {
-            if (document.hidden || step===last) { stop(); return; }
-            find('[data-cmd=play]').innerHTML = glyph('M8 5v14M16 5v14')+'暂停播放';
-            timer = setTimeout(()=>{ render(step+1); auto(); }, 7000);
+        function stop() {
+            autoRun=false;
+            if(timer) {
+                remaining=Math.max(1,due-performance.now());
+                clear();
+                for(const a of content.getAnimations({subtree:true})) a.pause();
+            }
+            indicators();
         }
-        function render(to,local=false) {
+        function playFrame() {
+            if (document.hidden) {stop();return;}
+            for(const a of content.getAnimations({subtree:true})) if(a.playState==='paused') a.play();
+            remaining=remaining||clip.schedule[beat];
+            due=performance.now()+remaining;
+            timer=setTimeout(()=>{
+                timer=0;
+                remaining=0;
+                if(beat<clip.last) {
+                    clip.frame(++beat,!reduced.matches);
+                    playFrame();
+                } else if(autoRun && step<last) render(step+1);
+                else stop();
+            },remaining);
+            indicators();
+        }
+        function jumpFrame(n) {
+            clear();
+            remaining=0;
+            beat=Math.min(n,clip.last);
+            clip.frame(beat,false);
+            indicators();
+        }
+        // Match the previous drawing to its smaller or larger counterpart.
+        function positions() {
+            const nodes=content.querySelectorAll('[data-stay]');
+            const result=Array.from(nodes,el=>[el.dataset.stay,el.getBoundingClientRect()]);
+            const sent=find('.pf-packet>div')||find('.pf-switch>.pf-row:last-child');
+            const reply=find('.pf-mat')&&find('.pf-focus .pf-bottom strong');
+            if(sent&&!sent.closest('.pf-pending')) result.push(['packet',sent.getBoundingClientRect()]);
+            if(reply&&beat===clip.last&&!find('[data-row][aria-pressed=true]')) result.push(['reply',reply.getBoundingClientRect()]);
+            return result;
+        }
+        function bridge(previous) {
+            const fit=(from,el,duration)=>{
+                const to=el?.getBoundingClientRect();
+                if(!to?.width || !from?.width) return;
+                const dx=from.x+from.width/2-to.x-to.width/2;
+                const dy=from.y+from.height/2-to.y-to.height/2;
+                const ratio=Math.min(3,from.width/to.width);
+                if(Math.abs(dx)+Math.abs(dy)<2 && Math.abs(1-ratio)<.04) return;
+                el.animate([{transform:`translate(${dx}px,${dy}px) scale(${ratio})`,opacity:.46},{transform:'none',opacity:1}],
+                    {duration,easing:'cubic-bezier(.2,.74,.23,1)'});
+            };
+            for(const [key,rect] of previous) {
+                if(key!=='packet'&&key!=='reply') fit(rect,find('[data-stay="'+key+'"]'),540);
+            }
+        }
+
+        function render(to,local=false,freeze=null) {
+            clear();
+            remaining=0;
+            const old=local||reduced.matches?[]:positions();
             const y=dlg.scrollTop;
             const showNote=local && find('.pf-story details')?.open;
             const version=flow.version();
@@ -500,9 +873,9 @@ const paperFlows = (() => {
             source.innerHTML=version.name+ic('external',16);
             strip.querySelector('[data-step="2"] span').textContent=version.step;
             step=Math.max(flow.start(),Math.min(last,to));
-            content.innerHTML = flow.render(step);
+            content.innerHTML=flow.render(step,local);
+            clip=flow.scene(content,step);
             content.dataset.stage=step;
-            content.classList.toggle('pf-local',local);
             if (showNote) find('.pf-story details').open=true;
             strip.querySelectorAll('button').forEach((b,i)=>{
                 if (i===step) b.setAttribute('aria-current','step');
@@ -515,11 +888,19 @@ const paperFlows = (() => {
             forward.innerHTML=step===last ? '重新演示'+ic('prep',18) : ['选择索引','生成请求',version.page===20?'发送偏移':'发送索引','返回应答','刷新提示'][step]+ic('arrow',19);
             forward.title=forward.textContent+' (→)';
             find('.pf-notes').open=false;
+            // On short screens keep the live diagram above the sticky control bar.
             dlg.scrollTop=local ? y : 0;
-            if (!local && dlg.open && dlg.clientHeight<760) {
-                const overlap=find('.pf-figure').getBoundingClientRect().bottom-
-                    find('.pf-end').getBoundingClientRect().top+8;
-                dlg.scrollTop=Math.min(content.offsetTop,Math.max(0,overlap));
+            if (!local && (autoRun || step>0)) {
+                const board=find('.pf-figure').getBoundingClientRect();
+                const overlap=board.bottom-find('.pf-end').getBoundingClientRect().top+5;
+                if(overlap>0) dlg.scrollTop=Math.min(board.top,overlap);
+            }
+            if (freeze!==null || (reduced.matches&&!autoRun)) jumpFrame(freeze??clip.last);
+            else {
+                beat=0;
+                clip.frame(0,!reduced.matches,old);
+                if(old.length) bridge(old);
+                playFrame();
             }
         }
         function leave() {
@@ -548,25 +929,40 @@ const paperFlows = (() => {
             copyTimer=setTimeout(()=>notice.textContent='',4500);
         }
         function act(cmd, arg) {
-            const running = !!timer;
+            const running=!!timer, wasAuto=autoRun;
             stop();
             switch(cmd) {
                 case 'exit': return leave();
                 case 'copy': return copy();
-                case 'transmit': {
-                    const wire=find('.pf-wire');
-                    content.classList.remove('pf-local');
-                    for (const effect of wire.getAnimations({subtree:true})) {
-                        effect.cancel();
-                        effect.play();
-                    }
+                case 'cut': {
+                    // Independent inspection modes are not part of the playback timeline.
+                    if(step===0 || find('[data-row][aria-pressed=true],.pf-expand,.pf-bits')) {
+                        flow.action('restart',null,step);
+                        render(step,true,+arg);
+                        find('[data-cut="'+arg+'"]').focus({preventScroll:true});
+                    } else jumpFrame(+arg);
                     return;
                 }
-                case 'play':
-                    if (!running) {
-                        if(step===last) {flow.reset();render(0);}
-                        auto();
+                case 'transmit':
+                    if(running || beat<clip.last) jumpFrame(clip.last);
+                    if(!reduced.matches) clip.transmit();
+                    return;
+                case 'motion':
+                    if(running) return;
+                    if(beat===clip.last&&!remaining) {
+                        flow.action('restart',null,step);
+                        render(step,true,0);
+                        find('[data-cmd=motion]').focus({preventScroll:true});
                     }
+                    return playFrame();
+                case 'play':
+                    if(wasAuto) return;
+                    autoRun=true;
+                    if(!remaining&&beat===clip.last) {
+                        if(step===last) {flow.reset();render(0);}
+                        else if(reduced.matches) {remaining=6200;playFrame();}
+                        else render(step);
+                    } else playFrame();
                     return;
                 case 'jump': return render(+arg);
                 case 'previous': return render(step-1);
@@ -580,8 +976,10 @@ const paperFlows = (() => {
                     return;
                 default: {
                     const next=flow.action(cmd,arg,step);
-                    render(next,next===step);
-                    const key={digit:'digit',sample:'sample',cut:'cut',compute:'row',inspect:'address'}[cmd];
+                    const local=next===step;
+                    const frozen=!local||cmd==='index-select'?null:step===0?beat:clip.last;
+                    render(next,local,frozen);
+                    const key={digit:'digit',sample:'sample',hint:'hint',compute:'row',inspect:'address'}[cmd];
                     const anchor = key ? find('[data-'+key+'="'+arg+'"]') : find('.pf-select select');
                     (anchor || find('[data-cmd=next]')).focus({preventScroll:true});
                 }
@@ -593,13 +991,14 @@ const paperFlows = (() => {
             if (col) return act('digit',col.dataset.column);
             const b=e.target.closest('button');
             if (!b) {
-                stop();
+                if(e.target.closest('summary')) stop();
                 if (!e.target.closest('.pf-notes')) find('.pf-notes').open=false;
                 return;
             }
             const {cmd,step,cut,sample,digit}=b.dataset;
             if (cut!=null) return act('cut',cut);
             if (cmd==='compute') return act(cmd,b.dataset.row);
+            if (cmd==='hint') return act(cmd,b.dataset.hint);
             if (cmd==='inspect') return act(cmd,b.dataset.address);
             if (digit!=null) return act('digit',digit);
             if (sample) return act('sample',sample);
@@ -640,8 +1039,8 @@ const paperFlows = (() => {
             document.title=title;
             if (focus?.isConnected) focus.focus({preventScroll:true});
         }};
-        sync();
         dlg.showModal();
+        sync();
     }
     return {active,button,open,route};
 })();
