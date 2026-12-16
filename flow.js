@@ -1,7 +1,9 @@
 // Piano, Figure 1. This small table stands in for keyed PRF outputs.
 // A key selects four offsets. The client never keeps four indices per hint.
 const piano = (() => {
-    const db = [8,3,6,1, 10,7,9,13, 5,2,0,14, 4,12,15,11];
+    // The four chunks use different high nibbles. Each record and each
+    // full hint/reply stays three decimal digits, distinct from every index.
+    const db = [133,131,141,137, 160,165,173,168, 187,179,180,189, 234,224,230,239];
     const blocks = [0,1,2,3];
     const offsets = [
         [1,2,0,1], [2,0,3,2], [0,3,2,0], [3,1,1,3],
@@ -45,7 +47,7 @@ const piano = (() => {
     }
     // Each viewable trace is a snapshot. Reviewing a step never consumes another entry.
     function query(x, before=initial, compact=false) {
-        if (!Number.isInteger(x) || x<0 || x>=16) throw RangeError('下标超出示例范围');
+        if (!Number.isInteger(x) || x<0 || x>=16) throw RangeError('索引超出示例范围');
         const j = block(x);
         const k = before.rows.findIndex(h=>indexAt(h,j)===x);
         const used=before.rows[k], spare=before.replacements[j][0], backup=before.backups[j][0];
@@ -68,8 +70,15 @@ const piano = (() => {
     const hintLabel = k=>'H'+sub[k+1];
     const keyLabel = h=>'K'+String(h.key+1).split('').map(i=>sub[i]).join('');
     const pad = n=>String(n).padStart(2,'0');
-    const bin = n=>n.toString(2).padStart(4,'0');
+    const bin = n=>n.toString(2).padStart(8,'0');
     const op = '<i>⊕</i>';
+    // Prefixes describe the kind of number. The protocol still sends integers.
+    const index = n=>'#'+n;
+    const offset = n=>'+'+n;
+    const address = n=>`<span class="pf-index">${index(n)}</span>`;
+    const shift = n=>`<span class="pf-offset">${offset(n)}</span>`;
+    const amount = n=>`<b class="pf-amount">${n}</b>`;
+    const format = {index,offset,value:String};
     const words = a=>a.map(x=>x===null?'–':x).join('　');
 
     const stageTitle = (i,compact)=>i===2 && compact ? '压缩偏移' : steps[i];
@@ -79,81 +88,109 @@ const piano = (() => {
     const labelBlock = b=>`第 ${b+1} 块`;
     const hl = s=>`<b class="pf-key">${s}</b>`;
     const omit = (set,j)=>set.map((n,b)=>b===j?null:n);
-    const cells = (set,focus=-1,style='is-key')=>set.map((n,b)=>
-        `<b class="${b===focus?style:''} ${n===null?'is-hole':''}">${n??'·'}</b>`).join('');
+    const cells = (set,focus=-1,style='is-key',kind='index')=>set.map((n,b)=>
+        `<b class="${b===focus?style:''} ${n===null?'is-hole':'pf-'+kind}">${n===null?'·':format[kind](n)}</b>`).join('');
     const line = (label,html,right='')=>`<div class="pf-row"><span>${label}</span>${html}<span>${right}</span></div>`;
     const columns = (end='')=>`<div class="pf-row pf-labels"><span></span>${blocks.map(b=>`<span>${labelBlock(b)}</span>`).join('')}<span>${end}</span></div>`;
 
     // The schematic shows the public toy database. Only the aggregate enters the trace.
-    function grid(set,limit=4,spare=false,interactive=false) {
-        return `<div class="pf-grid ${spare?'pf-spares':''}">${blocks.map(b=>{
+    function grid(set,limit=4,example=null) {
+        const interactive=example!==null;
+        return `<div class="pf-grid">${blocks.map(b=>{
             const row = set[b]===null ? -1 : set[b]%4;
             const title=interactive ? `<button data-cut="${b+1}" aria-pressed="${b+1===limit}"
                 title="回看读完第 ${b+1} 块的状态">${labelBlock(b)}</button>` : `<span>${labelBlock(b)}</span>`;
             return `<div class="pf-block ${b>=limit?'pf-later':''}" style="--i:${b};--r:${row}">
                 ${title}<div class="pf-stack">
-                ${blocks.map(i=>{const x=4*b+i;return `<span class="pf-cell ${row===i?'hit':''}">
-                    <small>${pad(x)}</small><b>${db[x]}</b></span>`;}).join('')}
+                ${blocks.map(i=>{
+                    const x=4*b+i, tag=interactive?'button':'span';
+                    const attrs=interactive?`data-cmd="inspect" data-address="${x}" aria-pressed="${x===example}"`:'';
+                    return `<${tag} ${attrs} class="pf-cell ${row===i?'hit':''}"
+                        aria-label="索引 ${x}，第 ${b+1} 块，偏移 ${i}，记录值 ${db[x]}${row===i?'，选入本组':''}">
+                        <small class="pf-index">${index(x)}</small><b>${db[x]}</b></${tag}>`;
+                }).join('')}
                 ${row<0?'':'<i></i>'}</div>
                 <div class="pf-sum">${b>=limit?'·':row<0?'<small>略过</small>':db[set[b]]}</div>
             </div>`;
         }).join('')}</div>`;
     }
-    function offline(sample,compact,limit) {
+    function reserved(entry,label='') {
+        return `<div class="pf-entry">${label?`<small>${label}</small>`:''}${address(entry.r)}
+            ${ic('arrow',15)}<b>${entry.value}</b></div>`;
+    }
+    function stock() {
+        const rows=initial.replacements.map((queue,b)=>
+            `<div class="pf-stock-row"><span>${labelBlock(b)}</span>
+                ${queue.map(item=>reserved(item)).join('')}</div>`).join('');
+        return `<div class="pf-stock">
+            <div class="pf-stock-row"><span></span><span>先用</span><span>再用</span></div>${rows}</div>`+
+            foot('客户端预存','<span class="pf-saved">4 块 × 2 条 = 8 条记录</span>');
+    }
+    function offline(sample,compact,limit,example) {
         const spare = sample==='spare', backup=sample==='backup';
         const state=compact?compactInitial:initial;
         const tabs = tabButton('main','主提示',sample==='main')+
-            (compact?'':tabButton('spare','替换项',spare))+tabButton('backup','备用提示',backup);
-        const set=spare ? state.replacements.map(q=>q[0].r) :
-            backup ? omit(expand(state.backups[1][0]),1) : expand(state.rows[0]);
+            (compact?'':tabButton('spare','预存记录',spare))+tabButton('backup','备用提示',backup);
+        const title=bar(`<div class="pf-choices">${tabs}</div>`,spare?'索引 → 值':'点一格看位置');
+        if (spare) return title+stock();
+        const set=backup ? omit(expand(state.backups[1][0]),1) : expand(state.rows[0]);
         const vals=set.slice(0,limit).filter(x=>x!==null).map(i=>db[i]);
-        const stored=spare ? `<span class="pf-saved">${limit} 组下标与值</span>` : `${vals.join(op)}<i>=</i>${hl(xor(vals))}`;
-        return bar(`<div class="pf-choices">${tabs}</div>`,'小字下标　大字记录值') +
-            grid(set,limit,spare,true) +
-            foot(limit===4 ? spare?'各块第一项':backup?'备用异或值':'主提示 H₁' : '已读 '+limit+' / 4 块',stored);
+        const stored=vals.length===1 ? hl(vals[0]) : `${vals.join(op)}<i>=</i>${hl(xor(vals))}`;
+        return title + grid(set,limit,example) +
+            foot(limit===4 ? backup?'备用异或值':'主提示 H₁' : '已读 '+limit+' / 4 块',stored);
     }
     function lookup(t) {
-        return bar('主提示表','按密钥展开下标')+
-            `<div class="pf-table">${columns('异或值')}
+        return bar('主提示表','中间是索引，右侧是提示值')+
+            `<div class="pf-table">${columns('提示值')}
             ${t.before.rows.map((h,i)=>line(hintLabel(i),
-                expand(h).map((n,b)=>`<b class="${b===t.j?(i===t.k?'is-key':'is-scan'):''}">${n}${n===h.override?'<sup>*</sup>':''}</b>`).join(''),h.p))
+                expand(h).map((n,b)=>`<b class="pf-index ${b===t.j?(i===t.k?'is-key':'is-scan'):''}">${index(n)}${n===h.override?'<sup>*</sup>':''}</b>`).join(''),h.p))
                 .map((row,i)=>i===t.k?row.replace('pf-row','pf-row match'):row).join('')}</div>`+
-            foot(t.before!==initial && t.before!==compactInitial?'* 上轮补入的下标':'首条命中',`${hintLabel(t.k)}<i>·</i>p = ${hl(t.used.p)}`);
+            foot(t.before!==initial && t.before!==compactInitial?'* 上轮补入的索引':'第一条匹配的提示',`${hintLabel(t.k)}<i>=</i>${hl(t.used.p)}`);
     }
     function formulate(t) {
         const {j,k,used,spare,compact,request}=t, set=expand(used);
         const original=compact ? set.map(n=>n%4) : set;
         const image = compact ?
-            `<div class="pf-row pf-packet"><span>请求</span><div>${cells(request)}</div><span></span></div>` :
+            `<div class="pf-row pf-packet"><span>请求</span><div>${cells(request,-1,'','offset')}</div><span></span></div>` :
             line('发送',cells(request,j,'is-alt'));
         const change = compact ? `删去第 ${j+1} 项` :
-            `替换下标　${t.x} → ${spare.r}`;
-        return bar(compact?'下标除以 4 取余':'只替换目标所在的块',compact?'偏移范围 0 – 3':'格内均为下标')+
+            `只换索引，${spare.value} 留在本机`;
+        const queue=t.before.replacements[j];
+        const stock=compact ? '' : `<div class="pf-take">
+            ${queue.length===1 ? '<div class="pf-entry pf-used">第一条已用</div>':''}
+            ${reserved(queue[0],'本次取用')}
+            ${queue.length>1?reserved(queue[1],'下一条'):''}
+        </div>`;
+        return bar(compact?'从块首数起':'客户端预存 · '+labelBlock(j),compact?'每块偏移从 +0 开始':'索引 → 值')+stock+
             `<div class="pf-switch">${columns()}
-                ${compact?line('下标',cells(set,j)):''}
-                ${line(compact?'偏移':hintLabel(k),cells(original,j,compact?'is-cut':'is-key'))}
+                ${compact?line('索引',cells(set,j)):''}
+                ${line(compact?'偏移':hintLabel(k),cells(original,j,compact?'is-cut':'is-key',compact?'offset':'index'))}
                 <div class="pf-turn">${ic('down',17)} ${change}</div>
                 ${image}
             </div>`+foot('留在客户端',`<span class="pf-saved">${compact?'目标在'+labelBlock(j):'替换值 '+spare.value}　·　${hintLabel(k)} 的值为 ${used.p}</span>`);
     }
     // Only the wire request goes into the server view. No target-dependent styling.
-    function server(request,compact,showValues) {
+    function server(request,compact,showValues,checkedRow) {
         if (compact) {
             const q=candidates(request);
+            let calculation=foot('返回全部候选值',words(q));
             const rows=blocks.map(b=>{
                 const set=reconstruct(request,b);
                 const values=set.filter(i=>i!==null).map(i=>db[i]);
-                return `<button class="pf-row" data-cmd="compute" data-row="${b}"
-                    data-equation="${values.join(',')}" data-parity="${q[b]}" aria-pressed="false"
-                    aria-label="缺第 ${b+1} 块，验算第 ${b+1} 项">
-                    <span>缺 ${b+1}</span>${cells(set.map(i=>i===null||!showValues?i:db[i]))}<span>${q[b]}</span></button>`;
+                const checked=b===checkedRow;
+                if (checked) calculation=foot('第 '+(b+1)+' 项',values.join(op)+'<i>=</i>'+hl(q[b]));
+                const entries=set.map(n=> n===null ? '<b class="is-hole"></b>' :
+                    `<b class="pf-pair">${showValues?'':`<small class="pf-index">${index(n)}</small>`}${db[n]}</b>`);
+                const readings=set.filter(n=>n!==null).map(n=>`索引 ${n} 的值 ${db[n]}`).join('，');
+                return `<button class="pf-row" data-cmd="compute" data-row="${b}" aria-pressed="${checked}"
+                    aria-label="缺第 ${b+1} 块，${readings}，异或值 ${q[b]}，点按验算">
+                    <span>缺块 ${b+1}</span>${entries.join('')}<span>${q[b]}</span></button>`;
             }).join('');
-            return bar(`<div class="pf-choices">${tabButton('indices','下标',!showValues)}${tabButton('values','记录值',showValues)}</div>`,'点一行验算')+
-                `<div class="pf-mat">${columns('异或值')}${rows}</div>`+
-                foot('返回全部候选值',words(q));
+            return bar(`<div class="pf-choices">${tabButton('indices','索引和值',!showValues)}${tabButton('values','只看值',showValues)}</div>`,'点一行验算')+
+                `<div class="pf-mat">${columns('异或值')}${rows}</div>`+calculation;
         }
         const data=request.map(x=>db[x]);
-        return bar('按下标取值','小字下标　大字记录值')+grid(request)+
+        return bar('按索引取值','# 表示索引')+grid(request)+
             foot('返回 1 个值',`${data.join(op)}<i>=</i>${hl(answer(request))}`);
     }
 
@@ -165,10 +202,10 @@ const piano = (() => {
         const cap = bar(`<div class="pf-choices">${menu}</div>`,['','讲解用全库','点一列'][mode]);
         const result = foot('记录值',`${terms.join(op)}<i>=</i>${hl(value)}`);
         if (mode===0) {
-            const notes=[`来自 ${hintLabel(k)}`,compact?'从候选值中取出':'服务器返回',compact?'':`预存于下标 ${spare.r}`];
+            const notes=[`来自 ${hintLabel(k)}`,compact?'从候选值中取出':'服务器返回',compact?'':`查询前已存 ${address(spare.r)}`];
             return cap+`<div class="pf-decode">${terms.map((n,i)=>
                 `<div><i>${i?'⊕':''}</i><span>${names[i]}</span><small>${notes[i]}</small><b>${n}</b></div>`).join('')}
-                <div><i>=</i><span>目标值</span><small>下标 ${t.x}</small><b>${value}</b></div></div>`+result;
+                <div><i>=</i><span>目标值</span><small>索引 ${address(t.x)}</small><b>${value}</b></div></div>`+result;
         }
         if (mode===1) {
             // Explanatory identity only. This expansion needs the database.
@@ -184,30 +221,38 @@ const piano = (() => {
         const rows = [...terms,value].map((n,i)=>line(i===terms.length?'结果':names[i],
             bin(n).split('').map((bit,b)=>`<b data-column="${b}" class="${b===digit?'is-lit':''}">${bit}</b>`).join(''),n)).join('');
         const col=terms.map(n=>bin(n)[digit]);
-        const weights = [8,4,2,1].map((w,i)=>`<button data-digit="${i}" aria-label="位权 ${w}" aria-pressed="${i===digit}">${w}</button>`).join('');
+        const weights = [128,64,32,16,8,4,2,1].map((w,i)=>`<button data-digit="${i}" aria-label="位权 ${w}" aria-pressed="${i===digit}">${w}</button>`).join('');
         return cap+`<div class="pf-bits">${line('位权',weights,'十进制')}${rows}</div>`+
             foot('这一列有 '+col.filter(b=>+b).length+' 个 1',`${col.join(op)}<i>=</i>${hl(bin(value)[digit])}`);
     }
     function renew(t) {
         const {k,j,used,backup,fresh,after,compact}=t;
         const note=compact ? '剩余备用提示' : '剩余备用提示与替换项';
-        return bar('替换主表中的 '+hintLabel(k),'下标展开图')+
+        return bar('替换主表中的 '+hintLabel(k),'# 表示索引')+
             `<div class="pf-renew">${columns('异或值')}
             ${line('旧 '+hintLabel(k),cells(expand(used)),used.p)}
             ${line('备用',cells(omit(expand(backup),j)),backup.p)}
             ${line('新 '+hintLabel(k),cells(expand(fresh),j),fresh.p)}
             <small>${labelBlock(j)}${note}　${compact?'':'各 '}${after.backups[j].length} 条</small></div>`+
-            foot('新提示值',`${backup.p}${op}${t.value}<i>=</i>${hl(fresh.p)}`);
+            foot('补入 '+index(t.x),`${backup.p}${op}${t.value}<i>=</i>${hl(fresh.p)}`);
     }
-    function panel(step,t,sample,limit,mode,digit,showValues) {
+    function panel(step,t,sample,limit,mode,digit,showValues,checkedRow,example) {
         switch(step) {
-            case 0: return offline(sample,t.compact,limit);
+            case 0: return offline(sample,t.compact,limit,example);
             case 1: return lookup(t);
             case 2: return formulate(t);
-            case 3: return server(t.request,t.compact,showValues);
+            case 3: return server(t.request,t.compact,showValues,checkedRow);
             case 4: return decode(t,mode,digit);
             case 5: return renew(t);
         }
+    }
+
+    function guide(x) {
+        return `<div class="pf-guide" role="status" aria-live="polite">
+            <span>索引<strong class="pf-index">${index(x)}</strong></span>
+            <span>第 ${block(x)+1} 块内偏移<strong class="pf-offset">${offset(x%4)}</strong></span>
+            <span>记录值<strong>${db[x]}</strong></span>
+        </div>`;
     }
 
     function copy(step,t,sample,second) {
@@ -215,52 +260,56 @@ const piano = (() => {
         const h=hintLabel(k), blockName=labelBlock(j);
         if (step===0) {
             if(sample==='spare') return ['每块另存两条记录',
-                '独立抽取下标，把记录值一起存下。图中显示每块的第一条。比如第 2 块，存下的是下标 5 和值 7。',
-                '替换值的用途','在线替换时只发下标。客户端用预存的值消掉替换项。这里每块准备两份，按顺序取用，每份只用一次。'];
-            if(sample==='backup') return ['给每一块留一个空位',
-                '图中是给第 2 块准备的备用提示。它跳过这一块，只把其余三块的值异或起来，等查询后再补齐。',
-                '备用提示如何生成','主提示和备用提示在同一次扫描中更新。每读一块，就更新所有主提示和不跳过该块的备用提示，然后丢掉这一块。'];
-            return ['先读一遍数据库',
-                '服务器按顺序传来 4 块数据，每块 4 条。客户端为每条提示在每块选一个值，异或后丢掉原数据。图中是第一条提示 H₁。',
-                '密钥与偏移',`密钥 K₁ 在四块选出的偏移是 1、2、0、1，加上各块起点就得到下标 1、6、8、13。H₁ 只存 K₁ 和异或值 3。扫描时一并准备备用提示${compact?'':'和替换项'}，此时还没有查询目标。`];
+                `读到第 2 块时，客户端随机抽到 ${address(5)} 和 ${address(7)}，连同各自的值 ${amount(db[5])} 和 ${amount(db[7])} 一起保存。将来查这一块，先用第一条。`,
+                '替换值的用途','查询时只发送索引。客户端用预存的值抵消替换项。每块的两份替换项按顺序取用，每份只用一次。'];
+            if(sample==='backup') return ['先空出一块',
+                '这是给第 2 块准备的备用提示。只取其余三块中标出的记录值做异或，查完再补上空位。',
+                '备用提示如何生成','主提示和备用提示在同一次扫描中更新。每读一块，就更新所有主提示和需要这一块的备用提示，然后丢掉这一块。'];
+            if(!compact) return ['先备好替换项',
+                `客户端用绿格里的值计算提示，同时从每块随机存两条记录。比如在第 2 块，客户端预存了索引 ${address(5)} 和它的值 ${amount(db[5])}。`,
+                '为什么提前存', '抽取时还不知道将来会查哪个位置。点击「预存记录」可看全部八条。查询时发出替换项的索引，保留它的值来还原结果。'];
+            return ['先看位置，再读值',
+                '# 标出位置，右侧三位数是记录值。客户端每块选一条，把绿格里的值做异或（⊕），存成一条提示。',
+                '一条提示怎么生成',`索引从 #0 开始。密钥 K₁ 在四块中选出 #1、#6、#8、#13。对这四个位置的值做异或，得到 ${amount(initial.rows[0].p)}。客户端只保存密钥和这个数。读同一遍数据时还会准备其他提示${compact?'':'和替换项'}，此时还没指定要查哪条记录。`];
         }
         if(step===1) {
             const why=second ? (used.override!==null ?
-                '这条提示是上一轮补入的。':'这一轮命中了另一条提示。') : '提示值是 '+used.p+'。';
-            return [`查找下标 ${x}`,`它在${blockName}。依次计算每把密钥在这一块选出的下标，第一条命中的是 <b>${h}</b>。${why}`,
-                '主表的存储格式',`这里展开了各列，方便核对。客户端只算${blockName}这一列。每行存密钥、补入下标（初始为空）和异或值。若补入下标在这一块，就优先用它。`];
+                '这一行是上次查询后补回的。':'这次用到另一行。') : '';
+            return [`要查 ${address(x)}`,`在${blockName}这一列，从上往下找 ${address(x)}。第一次出现在 <b>${h}</b> 行。记住最右边的提示值 ${amount(used.p)}。${why}`,
+                '主表的存储格式','图中展开了每个索引，方便核对。客户端每行只存密钥、补入的索引（初始为空）和提示值。查表时只需计算目标所在列的索引。若补入的索引在这一块，就优先用它。'];
         }
         if(step===2) {
-            if (compact) return [`删去${blockName}的偏移`,`每个下标除以 4，余数就是块内偏移。删去目标对应的第 ${j+1} 项，把余下三个偏移按原顺序发给服务器。`,
-                '顺序和重复项','服务器按收到的先后顺序把偏移填进其余三块。相同的偏移可以出现多次。删掉重复项或打乱顺序，记录就对不上了。'];
-            return [spare.r===x?'替换项恰好是目标':`下标 ${x} 换成 ${spare.r}`,
-                `取${blockName}下一条没用过的替换项。${spare.r===x?'这次抽到了同一下标，仍照常发送。':'只改这一块。'}值 <em>${spare.value}</em> 留在客户端，发给服务器的只有四个下标。`,
-                '替换项的抽取','每块独立抽取。替换后仍然每块一个下标。抽中目标也允许，刻意避开它会改变抽样分布。'];
+            if (compact) return [`隐去${blockName}的位置`,`${blockName}从 ${address(j*4)} 开始。${x%4===0?`${address(x)} 就在块首，`:`从这里往后数 ${x%4} 格到 ${address(x)}，`}所以偏移是 ${shift(x%4)}。删掉这一项，按顺序发送其余三个偏移。`,
+                '偏移怎样计算','偏移就是索引减去块首的索引。每块的四个位置依次记为 +0、+1、+2、+3。发送时只保留偏移数值。相同的偏移可以出现多次，顺序不能改变。'];
+            return [spare.r===x?'恰好抽中了目标':`用 ${address(spare.r)} 替换 ${address(x)}`,
+                `查询前，客户端已在${blockName}存好 ${address(spare.r)} 和它的值 ${amount(spare.value)}。${spare.r===x?'这条记录恰好就是目标，照常发送。':`现在取出这条记录，把 ${address(spare.r)} 写进请求。`}值 ${amount(spare.value)} 留在本机。`,
+                '为什么从同一块选','这样请求中每块仍有一个索引，服务器看不出替换发生在哪一块。预存记录依次使用，用过就丢。随机抽中目标本身也允许。'];
         }
-
         if(step===3) return compact ? ['算出四个候选值',
-            '服务器轮流空出一块，把偏移依次填进其余三块，读出记录并异或。它不知道客户端要哪一项，四个结果一起返回。',
-            '相邻两行如何复用计算',`第一行读三条。空位每右移一格，只换一项。例如从首行到第二行，去掉下标 ${4+t.request[0]} 的值，加入下标 ${t.request[0]} 的值。${reply[0]} ⊕ ${db[4+t.request[0]]} ⊕ ${db[t.request[0]]} = ${reply[1]}。`] :
-            ['每块只读一条',
-            `服务器按收到的下标取值，异或后返回 <b>${reply}</b>。请求中没有任何标记说明哪一块做了替换。`,
-            '离线与在线的开销','在线应答读 4 条，只传回一个值。离线预处理已经完整读过 16 条。'];
-        if(step===4) return [`还原下标 ${x} 的值`,compact ?
-            `客户端知道缺的是${blockName}，取应答的第 ${j+1} 项 <b>${reply[j]}</b>。与 ${h} 的提示值异或，剩下的就是 <b>${value}</b>。` :
-            `把提示值和应答异或，公共项抵消。再异或预存的替换值 <em>${spare.value}</em>，就得到 <b>${value}</b>。`,
+            '服务器不知道缺的是哪一块，就轮流空出一块，按偏移找到其余三个索引。每行只对记录值做异或，四个结果一起返回。',
+            '第一行怎么读',`假设空出第 1 块，收到的第一个偏移 ${shift(t.request[0])} 就用在第 2 块。第 2 块从 #4 开始，往后数 ${t.request[0]} 格，读到 ${address(4+t.request[0])} 的值 ${amount(db[4+t.request[0]])}。换到下一行时，只需把这一条换成第 1 块的对应记录。`] :
+            ['每块读一条',
+            `服务器按四个索引读取记录，把四个值异或后返回 ${amount(reply)}。请求中没有标记哪一块做了替换。`,
+            '读取开销','在线应答读 4 条，只传回一个值。离线预处理已经完整读过 16 条。'];
+        if(step===4) return [`${address(x)} 存的是 ${amount(value)}`,compact ?
+            `客户端知道空出的是${blockName}，取应答的第 ${j+1} 项 ${amount(reply[j])}。与提示值 ${amount(used.p)} 异或，其余三条记录就抵消了。` :
+            `提示值和应答异或，抵消相同的三项。再用查询前存好的 ${address(spare.r)} 的值 ${amount(spare.value)} 抵消替换项，就还原了目标值。`,
             '异或与抵消','同一个数异或两次就会抵消。把数写成二进制，每列有奇数个 1 就写 1，有偶数个就写 0。'];
-        return [`为 ${h} 换一把密钥`,
-            `取${blockName}的下一条备用提示，用刚读到的值 ${value} 补齐异或值。新 ${h} 存下密钥 <b>${keyLabel(fresh)}</b>、补入下标 <b>${x}</b> 和异或值 <b>${fresh.p}</b>。`,
-            '补入下标的作用',`只删旧提示会让下标 ${x} 在表里少出现一次。保留它，其余位置由备用密钥重新生成。以后展开 ${keyLabel(backup)} 时，${blockName}固定用 ${x}，覆盖密钥原本选出的下标 ${expand(backup)[j]}。`];
+        return [`更新提示 ${h}`,
+            `取出为${blockName}准备的备用提示。把索引 ${address(x)} 填进空位，再把刚读到的记录值 ${amount(value)} 与备用值 ${amount(backup.p)} 异或。新的提示值是 ${amount(fresh.p)}。`,
+            '为什么保留这个索引',`如果只删旧提示，${address(x)} 就会在表里少出现一次。新提示存下密钥 ${keyLabel(fresh)}、索引 ${address(x)} 和提示值 ${amount(fresh.p)}。展开时${blockName}固定用 ${address(x)}，其余三块按备用密钥生成。`];
     }
 
     // A labelled channel keeps local data apart from every message on the wire.
     function channel(step,t) {
         const way=step===3?'right':step===0 || step===4?'left':'still';
-        const label=['全库分块下载','本地查表','准备请求',t.compact?'偏移向量':'下标向量','应答','本地更新'][step];
+        const label=['全库分块下载','本地查表','准备请求',t.compact?'偏移':'索引','应答','本地更新'][step];
         const payload=step===3?t.request:step===4?[].concat(t.reply):[];
+        const kind=step===3 ? t.compact?'offset':'index' : 'value';
+        const marked=payload.map(format[kind]);
         const tag=payload.length?'button':'div';
-        const replay=payload.length?`data-cmd="transmit" title="重播${label}传输" aria-label="重播${label}传输，内容 ${payload.join('、')}" data-vector="${payload.join(' ')}"`:'';
-        const items=payload.map((n,i)=>`<b class="${step===4 && t.compact && i===t.j?'picked':''}">${n}</b>`).join('');
+        const replay=payload.length?`data-cmd="transmit" title="重播${label}传输" aria-label="重播${label}传输，内容 ${payload.join('、')}" data-vector="${marked.join(' ')}" data-kind="${kind}"`:'';
+        const items=marked.map((n,i)=>`<b class="pf-${kind} ${step===4 && t.compact && i===t.j?'picked':''}">${n}</b>`).join('');
         const terminal=`<svg viewBox="0 0 48 40" aria-hidden="true">
             <rect x="3" y="3" width="42" height="28" rx="2"/><path d="M3 25H45M18 31l-1 6h14l-1-6M12 37h24M10 10l4 4-4 4m8 1h9"/>
             <circle cx="39" cy="28" r=".7"/></svg>`;
@@ -278,7 +327,7 @@ const piano = (() => {
 
     function create() {
         let compact=true, round=1, trace, previous, x=6;
-        let mode=0, sample='main', limit=4, digit=0, showValues=false;
+        let mode=0, sample='main', limit=4, digit=0, showValues=false, checkedRow=-1, example=6;
         const base=()=>compact?compactInitial:initial;
         function first() {
             round=1;
@@ -293,11 +342,12 @@ const piano = (() => {
                 return compact ? {name:'附录 A',page:20,step:'压缩偏移'} : {name:'图 1',page:6,step:'同块替换'};
             },
             render(step) {
+                if(step!==3) checkedRow=-1;
                 const second=round===2;
                 const [title,body,question,note]=copy(step,trace,sample,second);
-                const select = `<label class="pf-select">${second?'第二次查询':'查询下标'}
-                    <select aria-label="选择查询下标">${db.map((_,i)=>
-                        `<option value="${i}" ${i===trace.x?'selected':''} ${second&&x===i?'disabled':''}>${pad(i)}</option>`).join('')}</select>
+                const select = `<label class="pf-select">${second?'第二次查询':'查询索引'}
+                    <select aria-label="选择查询索引">${db.map((_,i)=>
+                        `<option value="${i}" ${i===trace.x?'selected':''} ${second&&x===i?'disabled':''}>${index(i)}</option>`).join('')}</select>
                     ${ic('next',14)}</label>`;
                 const targets = step===0 || step===3 ? '' : `<div class="pf-context">${select}
                     ${step===5 && !second ? `<button data-cmd="continue">再查一条 ${ic('arrow',16)}</button>`:''}
@@ -305,16 +355,19 @@ const piano = (() => {
                 return `<section class="pf-story">
                     <div class="pf-phase"><i>${pad(step+1)}</i>${step===3?'服务器':'客户端'}</div>
                     <h2>${title}</h2><p>${body}</p>
+                    ${step===0 && sample!=='spare' ? guide(example):''}
                     ${targets}
                     <details><summary>${question}</summary><p>${note}</p></details>
                 </section><section class="pf-figure" aria-label="${stageTitle(step,compact)}图解">
                     ${channel(step,trace)}
-                    ${panel(step,trace,sample,limit,mode,digit,showValues)}
+                    ${panel(step,trace,sample,limit,mode,digit,showValues,checkedRow,example)}
                 </section>`;
             },
             action(cmd,arg,step) {
                 if(cmd==='version') {
+                    checkedRow=-1;
                     compact=arg==='compact';
+                    example=compact?6:initial.replacements[1][0].r;
                     if (round===2) {
                         previous=query(x,base(),compact);
                         trace=query(trace.x,previous.after,compact);
@@ -334,6 +387,8 @@ const piano = (() => {
                     return 1;
                 }
                 if(cmd==='first') {first();return 5;}
+                if(cmd==='compute') checkedRow=checkedRow===+arg ? -1 : +arg;
+                if(cmd==='inspect') example=+arg;
                 if(cmd==='digit') digit=+arg;
                 if(cmd==='cut') limit=+arg;
                 if(cmd==='sample') {
@@ -343,9 +398,9 @@ const piano = (() => {
                 }
                 return step;
             },
-            reset() {first();mode=0;digit=0;sample='main';limit=4;showValues=false;},
+            reset() {first();mode=0;digit=0;sample='main';limit=4;showValues=false;checkedRow=-1;example=compact?6:initial.replacements[1][0].r;},
             start() {return round-1;},
-            note:'16 条四位记录，密钥对应的偏移预先给定。演示两次不同下标的查询，每块备两份材料。省略随机置换、重复查询缓存、失败处理和整表重建。'
+            note:'示例有 16 条记录，每条 1 字节，用三位十进制数显示。密钥对应的偏移预先给定。演示两次不同索引的查询，每块备两份材料。省略随机置换、重复查询缓存、失败处理和整表重建。'
         };
     }
     return {create,query,db,initial,answer,expand,preprocess,compactInitial,candidates,reconstruct};
@@ -457,7 +512,7 @@ const paperFlows = (() => {
             find('.pf-count').innerHTML=`<span class="pf-sr">${step+1} / ${last+1}　${find('h2').textContent}</span>`;
             find('[data-cmd=previous]').disabled=step===flow.start();
             const forward=find('[data-cmd=next]');
-            forward.innerHTML=step===last ? '重新演示'+ic('prep',18) : ['选择下标','生成请求',version.page===20?'发送偏移':'发送下标','返回应答','刷新提示'][step]+ic('arrow',19);
+            forward.innerHTML=step===last ? '重新演示'+ic('prep',18) : ['选择索引','生成请求',version.page===20?'发送偏移':'发送索引','返回应答','刷新提示'][step]+ic('arrow',19);
             forward.title=forward.textContent+' (→)';
             find('.pf-notes').open=false;
             dlg.scrollTop=local ? y : 0;
@@ -526,8 +581,8 @@ const paperFlows = (() => {
                 default: {
                     const next=flow.action(cmd,arg,step);
                     render(next,next===step);
-                    const anchor = ['digit','sample','cut'].includes(cmd)
-                        ? find('[data-'+cmd+'="'+arg+'"]') : find('.pf-select select');
+                    const key={digit:'digit',sample:'sample',cut:'cut',compute:'row',inspect:'address'}[cmd];
+                    const anchor = key ? find('[data-'+key+'="'+arg+'"]') : find('.pf-select select');
                     (anchor || find('[data-cmd=next]')).focus({preventScroll:true});
                 }
             }
@@ -544,23 +599,8 @@ const paperFlows = (() => {
             }
             const {cmd,step,cut,sample,digit}=b.dataset;
             if (cut!=null) return act('cut',cut);
-            if (cmd==='compute') {
-                stop();
-                const bottom=find('.pf-bottom');
-                const wasActive=b.getAttribute('aria-pressed')==='true';
-                const rows=Array.from(dlg.querySelectorAll('[data-cmd=compute]'));
-                rows.forEach(row=>row.setAttribute('aria-pressed',String(!wasActive && row===b)));
-                const label=bottom.querySelector('span'),number=bottom.querySelector('strong');
-                if (wasActive) {
-                    label.textContent='返回全部候选值';
-                    number.textContent=rows.map(r=>r.dataset.parity).join('　');
-                } else {
-                    label.textContent='第 '+(+b.dataset.row+1)+' 项';
-                    number.innerHTML=b.dataset.equation.split(',').map(Number).join('<i>⊕</i>')+
-                        '<i>=</i><b class="pf-key">'+Number(b.dataset.parity)+'</b>';
-                }
-                return;
-            }
+            if (cmd==='compute') return act(cmd,b.dataset.row);
+            if (cmd==='inspect') return act(cmd,b.dataset.address);
             if (digit!=null) return act('digit',digit);
             if (sample) return act('sample',sample);
             if (step!=null) act('jump',step);

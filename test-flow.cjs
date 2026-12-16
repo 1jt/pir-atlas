@@ -39,7 +39,18 @@ function checkTable(state, records) {
     }
 }
 
-assert.equal(db.length, 16);
+// Three-digit bytes keep record values, complete hints and server replies
+// visually distinct from the example's indices (0–15) and offsets (0–3).
+function checkByte(value) {
+    assert.ok(Number.isInteger(value) && value >= 100 && value <= 255,
+        `Expected a three-digit byte, got ${value}`);
+}
+assert.deepEqual([...db], [133, 131, 141, 137, 160, 165, 173, 168, 187, 179, 180, 189, 234, 224, 230, 239]);
+assert.equal(new Set(db).size, 16);
+db.forEach(checkByte);
+for (const state of [initial, compactInitial]) {
+    for (const h of [...state.rows, ...state.backups.flat()]) checkByte(h.p);
+}
 checkTable(initial, db);
 // Change one bit per block to catch accidental use of the global example DB.
 const altered = db.map((n, i) => n ^ (1 << block(i)));
@@ -57,9 +68,9 @@ assert.equal(example.before, initial);
 assert.equal(example.k, 0);
 assert.deepEqual([...expand(example.used)], [1, 6, 8, 13]);
 assert.deepEqual([...example.request], [1, 5, 8, 13]);
-assert.deepEqual([example.used.p, example.reply, example.spare.value, example.value], [3, 13, 7, 9]);
+assert.deepEqual([example.used.p, example.reply, example.spare.value, example.value], [117, 125, 165, 173]);
 assert.deepEqual([...expand(example.fresh)], [2, 6, 9, 15]);
-assert.deepEqual([example.backup.p, example.fresh.p], [15, 6]);
+assert.deepEqual([example.backup.p, example.fresh.p], [209, 124]);
 
 function checkQuery(x, before) {
     const snapshot = JSON.stringify(before);
@@ -77,6 +88,7 @@ function checkQuery(x, before) {
     assert.deepEqual([...request], sent);
     assert.deepEqual(sent.map(block), blocks);
     assert.equal(t.reply, parity(sent));
+    checkByte(t.reply);
     assert.equal(answer(request), t.reply);
     assert.equal(t.value, used.p ^ t.reply ^ spare.value);
     assert.equal(t.value, db[x]);
@@ -90,6 +102,7 @@ function checkQuery(x, before) {
     assert.deepEqual([...expand(fresh)], filled);
     assert.equal(fresh.p, backup.p ^ t.value);
     assert.equal(fresh.p, parity(filled));
+    checkByte(fresh.p);
     assert.equal(after.rows.length, before.rows.length);
     for (const [i, row] of before.rows.entries()) {
         assert.equal(after.rows[i], i === k ? fresh : row);
@@ -139,13 +152,35 @@ function expectedReplies(offsets) {
 // Cover every possible wire message, including repeated and zero offsets.
 for (const a of blocks) for (const b of blocks) for (const c of blocks) {
     const offsets = [a, b, c];
-    assert.deepEqual([...candidates(offsets)], expectedReplies(offsets));
+    const replies = candidates(offsets);
+    assert.deepEqual([...replies], expectedReplies(offsets));
+    replies.forEach(checkByte);
+    // The revised protocol sends one index per block. Cover all 4^4 requests.
+    for (const d of blocks) {
+        const request = [a, 4 + b, 8 + c, 12 + d];
+        const reply = answer(request);
+        assert.equal(reply, parity(request));
+        checkByte(reply);
+    }
 }
 
 const compactExample = query(6, compactInitial, true);
 assert.deepEqual([...compactExample.request], [1, 0, 1]);
-assert.deepEqual([...compactExample.reply], [14, 10, 5, 11]);
-assert.equal(compactExample.value, 9);
+assert.deepEqual([...compactExample.reply], [254, 216, 195, 144]);
+assert.deepEqual([compactExample.used.p, compactExample.value, compactExample.backup.p, compactExample.fresh.p],
+    [117, 173, 209, 124]);
+
+// Two alternative first queries send the same message. Only the client knows
+// which entry of the shared response to use when recovering its record.
+const five = query(5, compactInitial, true);
+const nine = query(9, compactInitial, true);
+assert.deepEqual([...five.request], [3, 1, 3]);
+assert.deepEqual(nine.request, five.request);
+assert.deepEqual([...five.reply], [244, 213, 195, 145]);
+assert.deepEqual(nine.reply, five.reply);
+assert.deepEqual([five.j, nine.j], [1, 2]);
+assert.deepEqual([five.used.p ^ five.reply[1], nine.used.p ^ nine.reply[2]], [165, 179]);
+assert.deepEqual([five.value, nine.value], [db[5], db[9]]);
 
 function checkCompact(x, before) {
     const snapshot = JSON.stringify(before);
@@ -169,6 +204,7 @@ function checkCompact(x, before) {
     assert.equal(t.fresh.override, x);
     assert.deepEqual([...expand(t.fresh)], filled);
     assert.equal(t.fresh.p, parity(filled));
+    checkByte(t.fresh.p);
     assert.equal(t.after.rows[k], t.fresh);
     for (const b of blocks) {
         assert.equal(t.after.replacements[b].length, 0);
