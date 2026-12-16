@@ -1,57 +1,195 @@
-// Deterministic arithmetic and state checks for the illustrated example.
+// Run the protocol without the DOM. The expected parities below are independent
+// of the server's answer() and the client's preprocessing loop.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const code = fs.readFileSync(path.join(__dirname, 'flow.js'), 'utf8');
-const {db, initial, query, answer} = vm.runInNewContext(code + '\npiano');
-const snapshot = JSON.stringify(initial);
-const example = query(6);
-assert.deepEqual([...example.used.set],[1,6,8,13]);
-assert.deepEqual([...example.request],[1,5,8,13]);
-assert.deepEqual([example.used.p,example.reply,example.spare.value,example.value],[3,13,7,9]);
-assert.deepEqual([...example.fresh.set],[2,6,9,15]);
-assert.deepEqual([example.backup.p,example.fresh.p],[15,6]);
+const {db, initial, query, answer, expand, preprocess, compactInitial, candidates, reconstruct} =
+    vm.runInNewContext(code + '\npiano');
+const block = x => Math.floor(x / 4);
+const parity = (indices, records = db) => indices.reduce((v, i) => v ^ records[i], 0);
+const blocks = [0, 1, 2, 3];
 
-function check(t) {
-    const {before, after, used, backup, spare, request, fresh, x, j, k} = t;
-    assert.equal(j,Math.floor(x/4));
-    assert.equal(k,before.rows.findIndex(row=>row.set.includes(x)));
-    assert.equal(used.set[j],x);
-    assert.equal(backup.set[j],null);
-    assert.equal(request.length,4);
-    assert.equal(spare.value,db[spare.r]);
-    for (let b=0;b<4;b++) {
-        assert.equal(Math.floor(request[b]/4),b);
-        assert.equal(request[b], b===j ? spare.r : used.set[b]);
-        assert.equal(fresh.set[b], b===j ? x : backup.set[b]);
-        if (b!==k) assert.equal(after.rows[b],before.rows[b]);
-        if (b!==j) {
-            assert.equal(after.backups[b],before.backups[b]);
-            assert.equal(after.replacements[b],before.replacements[b]);
+function checkTable(state, records) {
+    const {rows, backups, replacements} = state;
+    assert.equal(rows.length, 8);
+    assert.equal(backups.length, 4);
+    assert.equal(replacements.length, 4);
+    for (const h of rows) {
+        assert.equal(h.override, null);
+        assert.ok(!('set' in h));
+        const indices = [...expand(h)];
+        assert.deepEqual(indices.map(block), blocks);
+        assert.equal(h.p, parity(indices, records));
+    }
+    for (const j of blocks) {
+        assert.equal(backups[j].length, 2);
+        assert.equal(replacements[j].length, 2);
+        for (const backup of backups[j]) {
+            assert.ok(!('set' in backup));
+            const indices = [...expand(backup)];
+            assert.deepEqual(indices.map(block), blocks);
+            assert.equal(backup.p, parity(indices.filter((_, b) => b !== j), records));
+        }
+        for (const {r, value} of replacements[j]) {
+            assert.equal(block(r), j);
+            assert.equal(value, records[r]);
         }
     }
-    assert.equal(t.reply,answer(request));
-    assert.equal(t.value,db[x]);
-    assert.equal(fresh.p,answer(fresh.set));
-    assert.equal(after.rows[k],fresh);
-    assert.equal(after.backups[j],null);
-    assert.equal(after.replacements[j],null);
-    assert.throws(()=>query(x,after));
 }
-let collisions=0;
-for (let i=0;i<db.length;i++) {
-    const first = query(i);
-    check(first);
-    if (first.spare.r===i) {
-        collisions++;
-        assert.equal(first.used.p, first.reply);
+
+assert.equal(db.length, 16);
+checkTable(initial, db);
+// Change one bit per block to catch accidental use of the global example DB.
+const altered = db.map((n, i) => n ^ (1 << block(i)));
+const reads = [];
+const rebuilt = preprocess(j => {
+    reads.push(j);
+    return altered.slice(j * 4, j * 4 + 4);
+});
+assert.deepEqual(reads, blocks);
+checkTable(rebuilt, altered);
+
+// Pin the numerical example shown in the walkthrough.
+const example = query(6);
+assert.equal(example.before, initial);
+assert.equal(example.k, 0);
+assert.deepEqual([...expand(example.used)], [1, 6, 8, 13]);
+assert.deepEqual([...example.request], [1, 5, 8, 13]);
+assert.deepEqual([example.used.p, example.reply, example.spare.value, example.value], [3, 13, 7, 9]);
+assert.deepEqual([...expand(example.fresh)], [2, 6, 9, 15]);
+assert.deepEqual([example.backup.p, example.fresh.p], [15, 6]);
+
+function checkQuery(x, before) {
+    const snapshot = JSON.stringify(before);
+    const t = query(x, before);
+    const {after, used, backup, spare, request, fresh, j, k} = t;
+    assert.equal(t.x, x);
+    assert.equal(t.before, before);
+    assert.equal(j, block(x));
+    assert.equal(k, before.rows.findIndex(h => expand(h)[j] === x));
+    assert.equal(used, before.rows[k]);
+    assert.equal(spare, before.replacements[j][0]);
+    assert.equal(backup, before.backups[j][0]);
+    const sent = [...expand(used)];
+    sent[j] = spare.r;
+    assert.deepEqual([...request], sent);
+    assert.deepEqual(sent.map(block), blocks);
+    assert.equal(t.reply, parity(sent));
+    assert.equal(answer(request), t.reply);
+    assert.equal(t.value, used.p ^ t.reply ^ spare.value);
+    assert.equal(t.value, db[x]);
+    if (spare.r === x) assert.equal(used.p, t.reply);
+
+    const filled = [...expand(backup)];
+    filled[j] = x;
+    assert.equal(fresh.key, backup.key);
+    assert.equal(fresh.override, x);
+    assert.ok(!('set' in fresh));
+    assert.deepEqual([...expand(fresh)], filled);
+    assert.equal(fresh.p, backup.p ^ t.value);
+    assert.equal(fresh.p, parity(filled));
+    assert.equal(after.rows.length, before.rows.length);
+    for (const [i, row] of before.rows.entries()) {
+        assert.equal(after.rows[i], i === k ? fresh : row);
     }
-    const second = query(first.next,first.after);
-    check(second);
-    assert.equal(second.used,first.fresh);
-    assert.notEqual(second.j,first.j);
-    assert.equal(JSON.stringify(initial),snapshot);
+    for (const name of ['backups', 'replacements']) {
+        assert.equal(after[name].length, blocks.length);
+        for (const b of blocks) {
+            const queue = before[name][b];
+            assert.deepEqual(after[name][b], b === j ? queue.slice(1) : queue);
+        }
+    }
+    assert.equal(JSON.stringify(before), snapshot, 'Reviewing a query must preserve earlier steps');
+    return t;
 }
-assert.equal(collisions,4);
-console.log('Piano OK. All 16 targets, 4 coincident replacements and 16 follow-up queries.');
+
+const start = JSON.stringify(initial);
+let collisions = 0, pairs = 0, sameBlock = 0, reused = 0;
+for (let x = 0; x < db.length; x++) {
+    const first = checkQuery(x, initial);
+    if (first.spare.r === x) collisions++;
+    for (let y = 0; y < db.length; y++) {
+        if (x === y) continue;
+        const second = checkQuery(y, first.after);
+        pairs++;
+        if (second.j === first.j) sameBlock++;
+        if (second.used === first.fresh) reused++;
+    }
+    assert.equal(JSON.stringify(initial), start);
+}
+assert.equal(collisions, 4);
+assert.equal(pairs, 16 * 15);
+assert.equal(sameBlock, 16 * 3);
+assert.ok(reused > 0, 'At least one second query must use a refreshed hint');
+console.log(`Piano OK. Single-pass preprocessing, 16 targets and ${pairs} distinct query pairs (${sameBlock} in the same block, ${reused} using a refreshed hint).`);
+
+// Conference version (Appendix A, Fig. 3). Independently read three records
+// for each possible gap instead of using the server's rolling XOR shortcut.
+function expectedReplies(offsets) {
+    return blocks.map(gap => {
+        let slot = 0;
+        const indices = blocks.map(b => b === gap ? null : 4 * b + offsets[slot++]);
+        assert.deepEqual([...reconstruct(offsets, gap)], indices);
+        return parity(indices.filter(i => i !== null));
+    });
+}
+
+// Cover every possible wire message, including repeated and zero offsets.
+for (const a of blocks) for (const b of blocks) for (const c of blocks) {
+    const offsets = [a, b, c];
+    assert.deepEqual([...candidates(offsets)], expectedReplies(offsets));
+}
+
+const compactExample = query(6, compactInitial, true);
+assert.deepEqual([...compactExample.request], [1, 0, 1]);
+assert.deepEqual([...compactExample.reply], [14, 10, 5, 11]);
+assert.equal(compactExample.value, 9);
+
+function checkCompact(x, before) {
+    const snapshot = JSON.stringify(before);
+    const t = query(x, before, true);
+    const j = block(x);
+    const k = before.rows.findIndex(h => expand(h)[j] === x);
+    assert.equal(t.j, j);
+    assert.equal(t.k, k);
+    assert.equal(t.used, before.rows[k]);
+    assert.equal(t.spare, undefined);
+    const offsets = [...expand(t.used)].filter((_, b) => b !== j).map(i => i % 4);
+    assert.deepEqual([...t.request], offsets);
+    assert.deepEqual([...t.reply], expectedReplies(offsets));
+    assert.equal(t.value, t.used.p ^ t.reply[j]);
+    assert.equal(t.value, db[x]);
+
+    const backup = before.backups[j][0];
+    const filled = [...expand(backup)];
+    filled[j] = x;
+    assert.equal(t.fresh.key, backup.key);
+    assert.equal(t.fresh.override, x);
+    assert.deepEqual([...expand(t.fresh)], filled);
+    assert.equal(t.fresh.p, parity(filled));
+    assert.equal(t.after.rows[k], t.fresh);
+    for (const b of blocks) {
+        assert.equal(t.after.replacements[b].length, 0);
+        assert.deepEqual(t.after.backups[b], before.backups[b].slice(b === j ? 1 : 0));
+    }
+    assert.equal(JSON.stringify(before), snapshot);
+    return t;
+}
+
+let compactPairs = 0, compactSameBlock = 0, compactReused = 0;
+for (let x = 0; x < db.length; x++) {
+    const first = checkCompact(x, compactInitial);
+    for (let y = 0; y < db.length; y++) {
+        if (x === y) continue;
+        const second = checkCompact(y, first.after);
+        compactPairs++;
+        if (first.j === second.j) compactSameBlock++;
+        if (second.used === first.fresh) compactReused++;
+    }
+}
+assert.equal(compactPairs, 16 * 15);
+assert.equal(compactSameBlock, 16 * 3);
+assert.ok(compactReused > 0);
+console.log(`Piano compact OK. All 64 ordered offset triples, four replies per triple and ${compactPairs} distinct query pairs (${compactSameBlock} in the same block, ${compactReused} using a refreshed hint).`);
