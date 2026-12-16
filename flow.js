@@ -386,16 +386,25 @@ const piano = (() => {
 
 
     // Motion only illustrates a snapshot. Seeking and replay never mutate the protocol.
-    function scene(root,step,t,sample,selected,checkedRow,mode,example) {
+    function scene(root,step,t,sample,selected,checkedRow,mode,example,timedAnimation) {
         const one=s=>root.querySelector(s), all=s=>Array.from(root.querySelectorAll(s));
         const figure=one('.pf-figure'), status=one('.pf-status');
         const labels=beats(step,t), last=labels.length-1;
-        const schedule=[[1200,2490,2490,2490,2500],[980,1070,1070],[950,1180,990,1000],
-            [1550,1680,1680,1680,1950],[1550,1080,1040,1000],[980,1300,1400,1250]][step];
+        // Durations are at 1×. A receiver can start work only after the packet arrives.
+        const blockFlight=1800, queryFlight=2300, gather=600;
+        const chunkBeat=blockFlight+1750, messageBeat=gather+queryFlight+520;
+        const schedule=[
+            [1200,chunkBeat,chunkBeat,chunkBeat,chunkBeat],
+            [980,1070,1070],
+            [950,1180,990,1000],
+            [messageBeat,1680,1680,1680,1950],
+            [messageBeat,1080,1040,1000],
+            [980,1300,1400,1250]
+        ][step];
         const frames=step===0?scanFrames(t.compact):step===3?serverFrames(t.request,t.compact):null;
         const hints=all('[data-hint]'), records=all('[data-record]'), focus=one('.pf-focus');
         const show=(el,yes)=>el?.classList.toggle('pf-pending',!yes);
-        const animate=(el,keyframes,duration=410,delay=0)=>el?.animate?.(keyframes,
+        const animate=(el,keyframes,duration=410,delay=0)=>el&&timedAnimation(el,keyframes,
             {duration,delay,fill:'backwards',easing:'cubic-bezier(.23,.72,.24,1)'});
         const pop=(el,delay=0)=>animate(el,[{opacity:0,transform:'translateY(6px)'},{opacity:1,transform:'none'}],400,delay);
         const light=(el,delay=0)=>animate(el,[{backgroundColor:'#79b69a77'},{}],660,delay);
@@ -424,20 +433,27 @@ const piano = (() => {
                 const dy=source.y+source.height/2-r.y-r.height/2;
                 path.push({offset:0,transform:`translate(${dx}px,${dy}px) scale(1.48)`,opacity:1,easing:'ease-in-out'});
             }
-            const pickup=path.length ? .33 : 0;
-            const duration=pickup?1300:870;
-            path.push({offset:pickup,transform:`translateX(${x}px)`,opacity:pickup?1:0,easing:'ease-out'},
-                {opacity:1,offset:pickup+.1},{opacity:1,offset:.89},
-                {transform:`translateX(${-x}px)`,opacity:0,offset:1});
-            const motion=token.animate(path,{duration,easing:'linear'});
+            const pickup=path.length?gather:0;
+            const flight=kind==='block'?blockFlight:queryFlight;
+            const duration=pickup+flight;
+            // Hold at both ends. A nearly linear crossing keeps every digit legible.
+            const at=(fraction,position,opacity=1)=>({
+                offset:(pickup+fraction*flight)/duration,
+                transform:`translateX(${position}px)`,opacity
+            });
+            path.push(at(0,x,pickup?1:0),at(.08,x),
+                {...at(.16,x),easing:'cubic-bezier(.3,.15,.7,.85)'},
+                at(.81,-x),at(.92,-x),at(1,-x,0));
+            const motion=timedAnimation(token,path,{duration});
             motion.onfinish=motion.oncancel=()=>token.remove();
-            animate(frame,[{opacity:0},{opacity:1}],200,duration-40);
+            animate(frame,[{opacity:0},{opacity:1}],260,duration-50);
+            return duration;
         }
         function transmit(source) {
             const track=one('button.pf-track');
             if(!track) return;
             for (const a of track.getAnimations({subtree:true})) a.cancel();
-            send(track.dataset.vector,step===4,track.dataset.kind,source);
+            return send(track.dataset.vector,step===4,track.dataset.kind,source);
         }
         const setStatus=s=>status.textContent=s;
         function scan(n,moving) {
@@ -476,7 +492,7 @@ const piano = (() => {
                 expr.innerHTML=!n?'':skip?'跳过':`${base.p} ${op} <b>${value}</b> =`;
                 total.textContent=data.p;
                 if(moving && n) {
-                    const delay=865+i*92;
+                    const delay=blockFlight+65+i*92;
                     pop(expr,delay);
                     if(!skip) {
                         light(cells[col],delay);
@@ -495,14 +511,14 @@ const piano = (() => {
             });
             all('.pf-stock-row').slice(1).forEach((row,i)=>{
                 row.classList.toggle('pf-unread',i>=n);
-                if(moving&&i===col) pop(row,910);
+                if(moving&&i===col) pop(row,blockFlight+65);
             });
             const h=current[selected], selectedName=backup?'B'+sub[selected+1]:hintLabel(selected);
             const sum=one('.pf-hint-line');
             const picks=expand(h).slice(0,n).filter((v,i)=>!backup||i!==Math.floor(selected/2));
             sum.innerHTML=spare?`已保存 ${2*n} 条记录`:
                 `<span>${selectedName}</span>${picks.length?picks.map(i=>db[i]).join(op)+'<i>=</i>':''}${hl(h.p)}`;
-            if(moving&&n) pop(sum,1390+selected*85);
+            if(moving&&n) pop(sum,blockFlight+580+selected*92);
             const end=one('.pf-stock .pf-saved');
             if(end) end.textContent=`${n} 块 × 2 条`;
             setStatus(n===0?'提示值全部置零':`分块下载　${n} / 4`);
@@ -541,7 +557,7 @@ const piano = (() => {
         function compute(n,moving,previous) {
             const i=checkedRow>=0?checkedRow:n-1;
             const f=frames[i], answer=one('.pf-bottom');
-            if(!n&&moving) transmit(previous?.find(([key])=>key===(step===3?'packet':'reply'))?.[1]);
+            const arrival=!n&&moving ? transmit(previous?.find(([key])=>key==='packet')?.[1]) : 0;
             all('[data-row]').forEach((el,b)=>{
                 el.classList.toggle('pf-wait',b>=n);
                 el.classList.toggle('pf-solving',b===i&&checkedRow===-1);
@@ -558,7 +574,7 @@ const piano = (() => {
             const done=n===4 && checkedRow===-1;
             if(!f) {
                 answer.innerHTML='<span>收到请求</span><strong>'+one('.pf-track').dataset.vector+'</strong>';
-                if(moving) pop(answer,1260);
+                if(moving) pop(answer,arrival);
             } else {
                 // Each subsequent hypothesis cancels a single old value and reads one new one.
                 const terms=checkedRow>=0||!i ? f.values.filter(v=>v!==null) :
@@ -580,7 +596,7 @@ const piano = (() => {
             const values=all('.pf-frame b');
             const picked=values[t.compact?t.j:0];
             picked.classList.toggle('picked',n>0);
-            if(!n&&moving) transmit(previous?.find(([key])=>key===(step===3?'packet':'reply'))?.[1]);
+            if(!n&&moving) transmit(previous?.find(([key])=>key==='reply')?.[1]);
             if(n===1&&moving) light(picked);
             const parts=all('.pf-decode>div');
             setStatus(['接收应答',t.compact?'客户端选第 '+(t.j+1)+' 项':'取出预存值','本地异或','还原成功'][n]);
@@ -664,7 +680,7 @@ const piano = (() => {
                     <details><summary>${question}</summary><p>${note}</p></details>
                 </section>${board(step,trace,sample,selected,mode,digit,showValues,checkedRow,example)}`;
             },
-            scene(root,step) {return scene(root,step,trace,sample,selected,checkedRow,mode,example);},
+            scene(root,step,timedAnimation) {return scene(root,step,trace,sample,selected,checkedRow,mode,example,timedAnimation);},
             action(cmd,arg,step) {
                 if(cmd==='restart') {checkedRow=-1;mode=0;example=null;}
                 if(cmd==='version') {
@@ -723,6 +739,13 @@ const paperFlows = (() => {
         return `<button class="flowLink ${variant}" data-flow="${+id}" aria-haspopup="dialog">
             ${play()}查看流程${subtitle}${variant==='mini'?'':ic('arrow',16)}</button>`;
     }
+    const rates=[0.25,0.5,0.75,1,1.25,1.5,2];
+    const rateKey='pir-atlas.flow.speed';
+    let rate=0.75;
+    try {
+        const saved=Number(localStorage.getItem(rateKey));
+        if(rates.includes(saved)) rate=saved;
+    } catch { /* Storage may be disabled in the local edition. */ }
     let current;
     const active = () => !!current;
     function open(id, anchor) {
@@ -778,7 +801,15 @@ const paperFlows = (() => {
             </div>
             <div class="pf-end">
                 <button data-cmd="play" title="自动播放或暂停 (空格)"></button>
-                <details class="pf-notes"><summary>示例说明</summary><p>${flow.note}</p></details>
+                <label class="pf-speed" title="调整播放速度">
+                    <span>倍速</span>
+                    <select aria-label="播放速度">${rates.map(n=>
+                        `<option value="${n}" ${n===rate?'selected':''}>${n}×</option>`).join('')}</select>
+                    ${ic('next',14)}
+                </label>
+                <details class="pf-notes"><summary title="示例说明" aria-label="示例说明"><span>示例说明</span>
+                    <svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M10 8.5v6M10 5.4v1.7"/></svg>
+                </summary><p>${flow.note}</p></details>
                 <span class="pf-count" aria-live="polite"></span>
                 <button data-cmd="previous" aria-label="上一步" title="上一步 (←)">${ic('left',19)}<span>上一步</span></button>
                 <button data-cmd="next" title="下一步 (→)"></button>
@@ -803,11 +834,30 @@ const paperFlows = (() => {
             clearTimeout(timer);
             timer=0;
         }
+        // Keep the remaining *content* time independent of the user's playback speed.
+        function hold() {
+            remaining=Math.max(1,(due-performance.now())*rate);
+            clear();
+        }
+        function timedAnimation(el,keys,options) {
+            const effect=el.animate(keys,options);
+            effect.playbackRate=rate;
+            return effect;
+        }
+        function changeRate(next) {
+            if (!rates.includes(next) || next===rate) return;
+            const running=!!timer;
+            if (running) hold();
+            rate=next;
+            try {localStorage.setItem(rateKey,String(rate));} catch { /* In-memory preference only. */ }
+            // Includes in-flight transfers, manual replays and paused animations.
+            for(const effect of content.getAnimations({subtree:true})) effect.updatePlaybackRate(rate);
+            if (running) scheduleFrame();
+        }
         function stop() {
             autoRun=false;
             if(timer) {
-                remaining=Math.max(1,due-performance.now());
-                clear();
+                hold();
                 for(const a of content.getAnimations({subtree:true})) a.pause();
             }
             indicators();
@@ -816,7 +866,11 @@ const paperFlows = (() => {
             if (document.hidden) {stop();return;}
             for(const a of content.getAnimations({subtree:true})) if(a.playState==='paused') a.play();
             remaining=remaining||clip.schedule[beat];
-            due=performance.now()+remaining;
+            scheduleFrame();
+        }
+        function scheduleFrame() {
+            const wait=remaining/rate;
+            due=performance.now()+wait;
             timer=setTimeout(()=>{
                 timer=0;
                 remaining=0;
@@ -825,7 +879,7 @@ const paperFlows = (() => {
                     playFrame();
                 } else if(autoRun && step<last) render(step+1);
                 else stop();
-            },remaining);
+            },wait);
             indicators();
         }
         function jumpFrame(n) {
@@ -853,7 +907,7 @@ const paperFlows = (() => {
                 const dy=from.y+from.height/2-to.y-to.height/2;
                 const ratio=Math.min(3,from.width/to.width);
                 if(Math.abs(dx)+Math.abs(dy)<2 && Math.abs(1-ratio)<.04) return;
-                el.animate([{transform:`translate(${dx}px,${dy}px) scale(${ratio})`,opacity:.46},{transform:'none',opacity:1}],
+                timedAnimation(el,[{transform:`translate(${dx}px,${dy}px) scale(${ratio})`,opacity:.46},{transform:'none',opacity:1}],
                     {duration,easing:'cubic-bezier(.2,.74,.23,1)'});
             };
             for(const [key,rect] of previous) {
@@ -874,7 +928,7 @@ const paperFlows = (() => {
             strip.querySelector('[data-step="2"] span').textContent=version.step;
             step=Math.max(flow.start(),Math.min(last,to));
             content.innerHTML=flow.render(step,local);
-            clip=flow.scene(content,step);
+            clip=flow.scene(content,step,timedAnimation);
             content.dataset.stage=step;
             if (showNote) find('.pf-story details').open=true;
             strip.querySelectorAll('button').forEach((b,i)=>{
@@ -1006,7 +1060,8 @@ const paperFlows = (() => {
             else act(cmd);
         });
         dlg.addEventListener('change',e=>{
-            if(e.target.matches('.pf-version select')) act('version',e.target.value);
+            if(e.target.matches('.pf-speed select')) changeRate(Number(e.target.value));
+            else if(e.target.matches('.pf-version select')) act('version',e.target.value);
             else if(e.target.matches('.pf-select select')) act('index-select',e.target.value);
         });
         dlg.addEventListener('keydown',e=>{

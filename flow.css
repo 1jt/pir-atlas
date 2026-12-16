@@ -804,15 +804,37 @@ button.pf-track:hover .pf-frame b:not(.picked){border-color:var(--mint)}
 }
 .pf-deck button:focus-visible {outline-offset:1px}
 .pf-focus .pf-mat [data-row].pf-wait:hover {background:#a1c7bb15}
-.pf-figure .pf-table .pf-row .pf-read {transition:background-color .24s ease}
-@media(prefers-reduced-motion:reduce) {
-  .pf-figure .pf-table .pf-row .pf-read {transition:none}
-}
-
 @media(min-width:761px) and (max-width:930px) and (max-height:800px) {
   .pf-board {min-height:315px;padding:10px 0}
   .pf-memory,.pf-focus,.pf-vault {gap:6px}
   .pf-wire {min-height:52px}
   .pf-content {padding-bottom:10px}
   .pf-hint-line,.pf-figure .pf-bottom,.pf-db-note {min-height:35px;padding-top:6px}
+}
+
+.pf-speed {position:relative;display:flex;align-items:center;gap:7px;color:var(--deep);cursor:pointer;white-space:nowrap}
+.pf-speed span {color:#5f6e64;font-size:13px}
+.pf-speed select {appearance:none;cursor:pointer;text-align:right;min-height:38px;padding:0 19px 0 2px;font:600 15px var(--number);color:inherit}
+.pf-speed svg {position:absolute;right:0;transform:rotate(90deg);pointer-events:none}
+.pf-speed:hover select {text-decoration:underline;text-underline-offset:4px}
+.pf-notes summary svg {display:none}
+@media(max-width:700px) {
+  .pf-speed {padding-left:10px}
+  .pf-speed:before {content:"";position:absolute;left:0;top:11px;bottom:11px;border-left:1px solid var(--rule)}
+  .pf-speed span {display:none}
+  .pf-speed select {font-size:14px;padding-right:16px}
+  .pf-end {gap:8px}
+}
+@media(max-width:405px) {
+  .pf-notes summary span {display:none}
+  .pf-notes summary svg {display:block}
+  #protocolFlow .pf-notes summary {min-height:36px;min-width:26px;justify-content:center}
+  .pf-end {gap:5px}
+  .pf-speed select {padding-left:0;font-size:13px}
+}
+@media(max-width:350px) {
+  .pf-end {gap:3px}
+  .pf-speed {padding-left:6px}
+  .pf-end [data-cmd=previous] {min-width:29px}
+  .pf-end [data-cmd=next] {min-width:87px}
 }
